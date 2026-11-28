@@ -1,4 +1,4 @@
-import { libellesTours } from './dates-tours.ts';
+import { ANNEE_ELECTION, libellesTours } from './dates-tours.ts';
 
 // Textes de l'image de partage (proposition 6 du lot B, D-04). Source unique : la page de capture
 // scripts/partage.html (via scripts/partage.ts) et les balises og:image de src/layouts/Base.astro la lisent ici.
@@ -8,7 +8,8 @@ import { libellesTours } from './dates-tours.ts';
 // Phrase de l'image, validée par Erwan. Pas de « thème par thème » : le site ouvre avec
 // un seul thème publié. Après tout changement de texte, relancer « node scripts/partage.ts » (le contrôle de
 // scripts/partage.ts --check refuse une image qui ne correspond plus au texte).
-export const PROMESSE_PARTAGE = 'Les programmes de la présidentielle 2027, expliqués et sourcés.';
+// Année tirée des dates des tours (ANNEE_ELECTION), jamais écrite à la main.
+export const PROMESSE_PARTAGE = `Les programmes de la présidentielle ${ANNEE_ELECTION}, expliqués et sourcés.`;
 
 // Ligne au-dessus de la phrase : dates des deux tours, calculées depuis TOURS (src/lib/dates-tours.ts).
 export const REPERE_PARTAGE = libellesTours().repere;

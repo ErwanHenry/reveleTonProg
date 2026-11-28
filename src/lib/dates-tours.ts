@@ -45,3 +45,7 @@ export function libellesTours(tours: readonly { numero: number; date: string }[]
     repere: `Élection présidentielle, ${j1} et ${j2} ${annee}`,
   };
 }
+
+// Année de l'élection, tirée des dates des tours : seule source de l'année dans les textes du site (sous-titre, phrase de
+// partage, titre, h1 et présentation de l'accueil), jamais écrite à la main.
+export const ANNEE_ELECTION = libellesTours().annee;
