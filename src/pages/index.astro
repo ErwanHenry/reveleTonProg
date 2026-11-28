@@ -11,7 +11,8 @@ import TuileAVenir from '../components/TuileAVenir.astro';
 import { getCorpus } from '../lib/corpus/index.ts';
 
 const corpus = await getCorpus();
-// Surtitre (P-07) et bloc « 2027 » (P-02) : textes calculés depuis TOURS, jamais écrits à la main.
+// Surtitre (P-07), bloc de l'année (P-02), titre de la page, h1 et présentation : année et dates calculées depuis TOURS,
+// jamais écrites à la main.
 const tours = libellesTours();
 // Premier thème visible, donc première tuile : bouton P-04, accès au thème du premier écran mobile (règle 7 de la charte).
 const premier = corpus.themes[0];
@@ -32,7 +33,7 @@ const nCandidats = corpus.perimetre.size;
 const lienCandidats = nCandidats >= 2 ? `Voir les ${nCandidats} candidats` : 'Voir tous les candidats';
 ---
 <Base
-  titre={`${NOM_SITE} : les programmes de la présidentielle 2027`}
+  titre={`${NOM_SITE} : les programmes de la présidentielle ${tours.annee}`}
   description="Les propositions des candidats, à quatre niveaux de lecture, avec leur source."
   miseAJour={corpus.miseAJourIndex()}
 >
@@ -40,8 +41,8 @@ const lienCandidats = nCandidats >= 2 ? `Voir les ${nCandidats} candidats` : 'Vo
     <div class="hall-tete">
       <div class="hall-texte">
         <p class="hall-surtitre">{tours.surtitre}</p>
-        <h1>Les programmes de la présidentielle 2027, à votre niveau</h1>
-        <p class="hall-presentation">Ce site explique ce que proposent les candidats à l'élection présidentielle de 2027, un thème à la fois. Il ne prend jamais parti.</p>
+        <h1>Les programmes de la présidentielle {tours.annee}, à votre niveau</h1>
+        <p class="hall-presentation">Ce site explique ce que proposent les candidats à l'élection présidentielle de {tours.annee}, un thème à la fois. Il ne prend jamais parti.</p>
         {premier !== undefined && (
           <p class="hall-action"><a class="bouton" href={`/themes/${premier.theme.id}/`}>Lire le thème {premier.theme.nom}</a></p>
         )}

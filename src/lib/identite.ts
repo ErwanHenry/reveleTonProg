@@ -1,3 +1,4 @@
+import { ANNEE_ELECTION } from './dates-tours.ts';
 import { initiales } from './initiales.ts';
 
 // Source unique de l'identité affichée du site : nom (en-tête, titres de page, og:site_name, plan 09.1-04), sous-titre
@@ -16,8 +17,8 @@ export const NOM_SITE = 'Révèle ton prog';
 // Initiale du nom, dans le logo carré de l'en-tête (P-06) : décorative, aria-hidden.
 export const INITIALE_SITE = initiales(NOM_SITE);
 
-// Sous-titre d'une ligne sous le nom, dans l'en-tête de chaque page.
-export const SOUS_TITRE = 'Présidentielle 2027 : les programmes, expliqués et sourcés';
+// Sous-titre d'une ligne sous le nom, dans l'en-tête de chaque page. Année tirée des dates des tours (ANNEE_ELECTION).
+export const SOUS_TITRE = `Présidentielle ${ANNEE_ELECTION} : les programmes, expliqués et sourcés`;
 
 // Ligne d'identité en tête du pied de page. Pas de mot « indépendant » : rien dans le dépôt ne
 // l'établit ; ce serait une affirmation d'Erwan, à écrire par lui.
