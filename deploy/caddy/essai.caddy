@@ -19,8 +19,9 @@ essai.reveletonprog.fr {
 
 	header {
 		-Server
-		# HSTS court la première semaine, à relever (max-age=31536000) une fois le domaine stable (Phase 8).
-		Strict-Transport-Security "max-age=300"
+		# HSTS d'un an depuis le 2026-11-29 (7 jours stables après l'ouverture du 2026-11-22). Jamais
+		# includeSubDomains ni preload : le serveur héberge d'autres sites sous d'autres noms.
+		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"

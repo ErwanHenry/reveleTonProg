@@ -138,9 +138,10 @@ describe('renderCaddy : en-têtes de sécurité', () => {
     assert.doesNotMatch(sansCommentaires(bloc), /default-src|unsafe-/);
   });
 
-  it('autres en-têtes : Server retiré, HSTS court au départ, nosniff, pas de référent, no-cache', () => {
+  it('autres en-têtes : Server retiré, HSTS d’un an sans sous-domaines, nosniff, pas de référent, no-cache', () => {
     assert.match(bloc, /^\t\t-Server$/m);
-    assert.match(bloc, /^\t\tStrict-Transport-Security "max-age=300"$/m);
+    assert.match(bloc, /^\t\tStrict-Transport-Security "max-age=31536000"$/m);
+    assert.doesNotMatch(bloc, /Strict-Transport-Security "[^"]*(includeSubDomains|preload)/);
     assert.match(bloc, /^\t\tX-Content-Type-Options "nosniff"$/m);
     assert.match(bloc, /^\t\tReferrer-Policy "no-referrer"$/m);
     assert.match(bloc, /^\t\tPermissions-Policy "camera=\(\), microphone=\(\), geolocation=\(\)"$/m);
