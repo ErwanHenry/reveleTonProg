@@ -444,12 +444,14 @@ describe('dépôt réel (IMP-01, D-03)', () => {
       return fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : undefined;
     };
     const fermeture = fermetureImports('scripts/lib/couverture.ts', lire);
-    // Fermeture d'avant 10-01 (scripts/lib/couverture.ts, rules/config.ts, rules/text/normalize.ts) plus yaml-plafonne.ts.
+    // Fermeture d'avant 10-01 (scripts/lib/couverture.ts, rules/config.ts, rules/text/normalize.ts) plus yaml-plafonne.ts,
+    // plus dates-tours.ts (fenêtres de blocage calculées depuis les tours, module sans aucun import).
     assert.deepEqual(fermeture, [
       'scripts/lib/couverture.ts',
       'src/lib/content-core/rules/config.ts',
       'src/lib/content-core/rules/text/normalize.ts',
       'src/lib/content-core/yaml-plafonne.ts',
+      'src/lib/dates-tours.ts',
     ]);
     for (const lourd of ['src/lib/content-core/load.ts', 'src/lib/content-core/ajv.ts', 'src/lib/content-core/rules/index.ts', 'src/lib/content-core/rules/corpus.ts']) {
       assert.ok(!fermeture.includes(lourd), lourd);
