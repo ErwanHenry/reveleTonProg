@@ -101,8 +101,9 @@ function lignesEnTetes(csp: string, extra: readonly string[] = []): string[] {
   return [
     '\theader {',
     '\t\t-Server',
-    '\t\t# HSTS court la première semaine, à relever (max-age=31536000) une fois le domaine stable (Phase 8).',
-    '\t\tStrict-Transport-Security "max-age=300"',
+    '\t\t# HSTS d\'un an depuis le 2026-11-29 (7 jours stables après l\'ouverture du 2026-11-22). Jamais',
+    '\t\t# includeSubDomains ni preload : le serveur héberge d\'autres sites sous d\'autres noms.',
+    '\t\tStrict-Transport-Security "max-age=31536000"',
     '\t\tX-Content-Type-Options "nosniff"',
     '\t\tReferrer-Policy "no-referrer"',
     '\t\tPermissions-Policy "camera=(), microphone=(), geolocation=()"',
