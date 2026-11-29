@@ -319,10 +319,12 @@ describe('configuration exportable', () => {
     assert.doesNotMatch(bloc('A7'), /\b(99|5 %)/);
     assert.doesNotMatch(bloc('A12'), /\b80\b/);
   });
-  it('le module de configuration n’importe rien de node: ni de runtime', () => {
+  it('le module de configuration n’importe rien de node: ni de runtime, hors dates-tours.ts lui-même sans import', () => {
     const src = readFileSync(path.join(REPO_ROOT, 'src', 'lib', 'content-core', 'rules', 'config.ts'), 'utf8');
     const imports = src.split('\n').filter((l) => /^import /.test(l));
-    assert.ok(imports.every((l) => l.startsWith('import type')), imports.join('\n'));
+    // Seule exception : les dates des tours, pour les fenêtres de blocage calculées (module sans aucun import).
+    assert.ok(imports.every((l) => l.startsWith('import type') || l === "import { fenetresBlocage } from '../../dates-tours.ts';"), imports.join('\n'));
+    assert.ok(!/^import /m.test(readFileSync(path.join(REPO_ROOT, 'src', 'lib', 'dates-tours.ts'), 'utf8')), 'dates-tours.ts importe un module');
     assert.ok(!/from 'node:/.test(src));
   });
 });
