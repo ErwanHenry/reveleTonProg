@@ -1,8 +1,10 @@
 import type { CollectionName } from '../collections.ts';
+import { fenetresBlocage } from '../../dates-tours.ts';
 
 // Configuration éditoriale du moteur de règles (Phase 2).
 //
-// Module PUR : aucune dépendance Node (seul `import type` est permis), pour que la future page
+// Module PUR : aucune dépendance Node (seul `import type` est permis, plus les dates des tours de
+// src/lib/dates-tours.ts, module sans aucun import, pour les fenêtres de blocage), pour que la future page
 // Méthode (Phase 5) l'importe telle quelle et affiche les listes, bornes, fenêtres, hypothèses et
 // le catalogue de codes réellement appliqués par la CI. Les plans suivants ne modifient pas ce
 // fichier : une valeur manquante est un écart à signaler, pas à corriger ici.
@@ -199,21 +201,12 @@ export const DUEL = {
 } as const;
 
 /**
- * Fenêtres de blocage légal (loi 77-808, art. 11) : instants UTC en dur, début inclus, fin exclue
- * (hypothèses A8 et A10). Paris = UTC+2 aux deux dates. Aucune dépendance au fuseau du processus.
+ * Fenêtres de blocage légal (loi 77-808, art. 11) : de la veille de chaque tour à 00h00 au tour à 20h00, heure de
+ * Paris, début inclus, fin exclue (hypothèses A8 et A10). Calculées depuis les dates des tours (TOURS,
+ * src/lib/dates-tours.ts), jamais écrites à la main ; instants UTC sans dépendance au fuseau du processus.
  */
-export const FENETRES_BLOCAGE = [
-  {
-    debut: Date.UTC(2027, 3, 16, 22, 0, 0),
-    fin: Date.UTC(2027, 3, 18, 18, 0, 0),
-    libelle: 'du samedi 17 avril 2027 00h00 au dimanche 18 avril 20h00 (heure de Paris)',
-  },
-  {
-    debut: Date.UTC(2027, 3, 30, 22, 0, 0),
-    fin: Date.UTC(2027, 4, 2, 18, 0, 0),
-    libelle: 'du samedi 1er mai 2027 00h00 au dimanche 2 mai 20h00 (heure de Paris)',
-  },
-] as const;
+export const FENETRES_BLOCAGE: readonly { readonly debut: number; readonly fin: number; readonly libelle: string }[] =
+  fenetresBlocage();
 
 // ---------------------------------------------------------------------------
 // Catalogue des codes

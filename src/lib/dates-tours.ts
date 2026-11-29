@@ -49,3 +49,69 @@ export function libellesTours(tours: readonly { numero: number; date: string }[]
 // Année de l'élection, tirée des dates des tours : seule source de l'année dans les textes du site (sous-titre, phrase de
 // partage, titre, h1 et présentation de l'accueil), jamais écrite à la main.
 export const ANNEE_ELECTION = libellesTours().annee;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fenêtres de blocage légal des sondages (loi 77-808, art. 11) : de la veille du scrutin à 00h00 au jour du scrutin à
+// 20h00, heure de Paris, début inclus, fin exclue. Calculées depuis les dates des tours : changer la date d'un tour
+// déplace sa fenêtre. Instants UTC indépendants du fuseau du processus (décalage de Paris lu par Intl).
+// ---------------------------------------------------------------------------------------------------------------------
+
+const PARIS = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Paris',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const JOUR_SEMAINE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long' });
+
+function lireDate(d: string): [number, number, number] {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  if (m === null) throw new Error(`date de tour invalide : ${JSON.stringify(d)}`);
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+/** « 2027-04-18 » décalé de -1 jour donne « 2027-04-17 » (calendrier civil, sans fuseau). */
+function decalerJour(d: string, jours: number): string {
+  const [a, m, j] = lireDate(d);
+  return new Date(Date.UTC(a, m - 1, j + jours)).toISOString().slice(0, 10);
+}
+
+/** Décalage de Paris sur UTC, en millisecondes, à l'instant donné. */
+function decalageParis(instant: number): number {
+  const p = Object.fromEntries(PARIS.formatToParts(new Date(instant)).map((x) => [x.type, x.value]));
+  return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute)) - instant;
+}
+
+/** Instant UTC (ms) de l'heure civile de Paris donnée, le jour donné. */
+function instantParis(d: string, heure: number, minute: number): number {
+  const [a, m, j] = lireDate(d);
+  const mur = Date.UTC(a, m - 1, j, heure, minute);
+  let t = mur - decalageParis(mur);
+  t = mur - decalageParis(t);
+  return t;
+}
+
+/** « 2027-04-17 » donne « samedi ». */
+function jourSemaine(d: string): string {
+  const [a, m, j] = lireDate(d);
+  return JOUR_SEMAINE.format(new Date(Date.UTC(a, m - 1, j)));
+}
+
+/** Une fenêtre par tour, dans l'ordre des numéros. */
+export function fenetresBlocage(
+  tours: readonly { numero: number; date: string }[] = TOURS,
+): { debut: number; fin: number; libelle: string }[] {
+  return [...tours]
+    .sort((x, y) => x.numero - y.numero)
+    .map((t) => {
+      const veille = decalerJour(t.date, -1);
+      return {
+        debut: instantParis(veille, 0, 0),
+        fin: instantParis(t.date, 20, 0),
+        libelle: `du ${jourSemaine(veille)} ${formatJourMois(veille)} ${veille.slice(0, 4)} 00h00 au ${jourSemaine(t.date)} ${formatJourMois(t.date)} 20h00 (heure de Paris)`,
+      };
+    });
+}

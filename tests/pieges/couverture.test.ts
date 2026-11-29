@@ -120,9 +120,14 @@ describe('REGLE-10 : catalogue, code et tests restent alignés', () => {
 });
 
 describe('REGLE-10 : rules/config.ts reste pur et exportable (contrat de la page Méthode)', () => {
-  it('aucun import non typé dans config.ts', () => {
+  it('aucun import non typé dans config.ts, hors dates-tours.ts lui-même pur', () => {
     const src = lire('src/lib/content-core/rules/config.ts');
-    assert.ok(!/^\s*import\s+(?!type\b)/m.test(src), 'config.ts importe un module à l’exécution');
+    // Seule exception : les dates des tours (fenêtres de blocage calculées depuis TOURS). dates-tours.ts n'importe rien et
+    // ne dépend pas de Node : config.ts reste pur de proche en proche.
+    const importsExecution = [...src.matchAll(/^\s*import\s+(?!type\b).*$/gm)].map((m) => m[0].trim());
+    assert.deepEqual(importsExecution.filter((l) => !/from '\.\.\/\.\.\/dates-tours\.ts';$/.test(l)), [], 'config.ts importe un module à l’exécution');
+    const dates = lire('src/lib/dates-tours.ts');
+    assert.ok(!/^\s*import\s/m.test(dates) && !/\bimport\s*\(/.test(dates) && !/\brequire\s*\(/.test(dates), 'dates-tours.ts importe un module');
     assert.ok(!/\bimport\s*\(/.test(src) && !/\brequire\s*\(/.test(src), 'config.ts charge un module dynamiquement');
     assert.ok(!/from\s+['"]node:/.test(src), 'config.ts dépend de Node');
   });
