@@ -1,0 +1,16 @@
+version_schema: 1
+id: dominique-de-villepin-programme-chapitre-20
+type: programme
+auteur: candidat
+candidats:
+  - dominique-de-villepin
+titre: "Dominique de Villepin, Réussir à nouveau, chapitre 20 : l'éducation et la démocratie des savoirs"
+url: https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-20.html
+date_publication: 2026-11
+date_consultation: 2026-12-01
+archive:
+  extrait: archives/dominique-de-villepin/2bd000c8087e.txt
+  sha256: 2bd000c8087eb93148421877d5dda132562faf0c379289d77d3db7fa3a25931b
+  capture_le: 2026-12-01T22:38:28+01:00
+  wayback_url: https://web.archive.org/web/20261201213834/https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-20.html
+  binaire_sha256: 3648f34d7d9b4794b56012cc6b558bd16e52d4133e822c8d8ce957ed304f63ba

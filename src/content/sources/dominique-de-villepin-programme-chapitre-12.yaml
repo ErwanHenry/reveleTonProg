@@ -1,0 +1,16 @@
+version_schema: 1
+id: dominique-de-villepin-programme-chapitre-12
+type: programme
+auteur: candidat
+candidats:
+  - dominique-de-villepin
+titre: "Dominique de Villepin, Réussir à nouveau, chapitre 12 : Rendre aux Français le pouvoir de vivre"
+url: https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-12.html
+date_publication: 2026-11
+date_consultation: 2026-12-01
+archive:
+  extrait: archives/dominique-de-villepin/9bc1a44e1bfa.txt
+  sha256: 9bc1a44e1bfaceb54f50dccbe3d52db7a4cb697e31bc88f695456e26ed3fbfde
+  capture_le: 2026-12-01T22:37:40+01:00
+  wayback_url: https://web.archive.org/web/20261201213745/https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-12.html
+  binaire_sha256: b1e493fa8956f34fcb88964f160a5d633664630ab8e790f58ee6b7c289f5ffd1

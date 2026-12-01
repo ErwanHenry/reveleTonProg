@@ -1,0 +1,16 @@
+version_schema: 1
+id: dominique-de-villepin-programme-chapitre-1
+type: programme
+auteur: candidat
+candidats:
+  - dominique-de-villepin
+titre: "Dominique de Villepin, Réussir à nouveau, chapitre 1 : Et si on se disait tout ?"
+url: https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-1.html
+date_publication: 2026-11
+date_consultation: 2026-12-01
+archive:
+  extrait: archives/dominique-de-villepin/20535b0e6766.txt
+  sha256: 20535b0e67662cea04cb53bbea625a1847e84ebb4d7158155768857135ebeabd
+  capture_le: 2026-12-01T22:35:58+01:00
+  wayback_url: https://web.archive.org/web/20261201213602/https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-1.html
+  binaire_sha256: 355c73f89cd8961501c2792dad6442ed85058507cddd0e3b0dc636be8bd984a1
