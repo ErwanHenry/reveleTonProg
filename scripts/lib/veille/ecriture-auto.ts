@@ -26,6 +26,7 @@ const FICHIER_CORRESPONDANCES = 'data/import/correspondances.yaml';
 const FICHIER_COUVERTURE = 'data/couverture-themes.yaml';
 const DOSSIER_CANDIDATS = 'src/content/candidats';
 const DOSSIER_CASES = 'src/content/couverture';
+const DOSSIER_MESURES = 'src/content/mesures';
 const URLS_MAX = 5;
 
 export class EcritureRefusee extends Error {}
@@ -112,6 +113,28 @@ function perimetre(racine: string): { ids: string[]; nomTri: Map<string, string>
     .sort((a, b) => col.compare(a.nom_tri, b.nom_tri))
     .map((f) => f.id);
   return { ids, nomTri };
+}
+
+/** Périmètre d'équité de production (statut relu retenu, ADR-041) : lecture seule (sortie des thèmes, ADR-066). */
+export function perimetreProduction(racine: string): Set<string> {
+  return new Set(lireFiches(racine).filter((f) => dansPerimetre(f.statuts, 'production')).map((f) => f.id));
+}
+
+/** Nombre de mesures publiées d'une personne, tous thèmes (lecture seule, par lireYamlPlafonne). */
+export function mesuresPubliees(racine: string, id: string): number {
+  const dir = path.join(racine, DOSSIER_MESURES);
+  let fichiers: string[];
+  try {
+    fichiers = readdirSync(dir, { recursive: true, encoding: 'utf8' });
+  } catch {
+    return 0;
+  }
+  let n = 0;
+  for (const f of fichiers.filter((x) => x.endsWith('.yaml')).sort()) {
+    const m = lireYamlPlafonne(readFileSync(path.join(dir, f), 'utf8'), f);
+    if (m.candidat === id && m.statut_relecture === 'publie') n += 1;
+  }
+  return n;
 }
 
 export function ecartsCouverture(racine: string): { aAjouter: string[]; aRetirer: string[] } {
