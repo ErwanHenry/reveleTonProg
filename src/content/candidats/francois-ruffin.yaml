@@ -32,4 +32,6 @@ statuts:
       url: https://lcp.fr/actualites/francois-ruffin-se-retire-de-la-presidentielle-2027-sans-soutenir-aucun-des-candidats-de
       date_publication: 2026-11-21
       date_consultation: 2026-11-24
-    statut_relecture: brouillon
+    statut_relecture: relu
+    relecteur: l'agent d'IA Claude
+    date_relecture: 2026-12-01
