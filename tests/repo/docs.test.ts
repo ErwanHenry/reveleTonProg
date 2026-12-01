@@ -1449,7 +1449,7 @@ describe('documentation (quick 261201-wmq) : sortie des thèmes après un désis
     for (const needle of ["Retrait d'urgence d'une mesure (moins d'une heure)", 'mesures ignorées', 'réserve : mesures retirées des thèmes', 'Automate it, then publish', 'ADR-041', 'Ne se présente pas']) {
       assert.ok(s.includes(needle), `Sortie des thèmes doit contenir « ${needle} »`);
     }
-    assert.doesNotMatch(s, /[–—]/);
+    assert.doesNotMatch(s, /[\u2013\u2014]/);
     assert.deepEqual(motsInterdits(s, { exempterCitations: false }), []);
     // Placée dans la partie « Publier un thème », juste avant « Archiver une source ».
     assert.ok(runbook.indexOf('### Publier un thème') < runbook.indexOf('### Sortie des thèmes après un désistement'));
@@ -1474,7 +1474,7 @@ describe('documentation (quick 261201-wmq) : sortie des thèmes après un désis
     assert.ok(adr.split('\n')[0]?.includes('sortie des thèmes après un désistement'));
     for (const rubrique of ['**Contexte**', '**Décision**', '**Conséquence**']) assert.ok(adr.includes(rubrique), `ADR-066 sans ${rubrique}`);
     for (const needle of ['cases gardées', 'dansPerimetre', 'mesures_retirees', 'PILOTE_HORS_PERIMETRE', '2026-12-01', 'ADR-041']) assert.ok(adr.includes(needle), `ADR-066 doit contenir « ${needle} »`);
-    assert.doesNotMatch(adr, /[–—]/);
+    assert.doesNotMatch(adr, /[\u2013\u2014]/);
     assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
   });
 });
