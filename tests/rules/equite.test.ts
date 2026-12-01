@@ -38,6 +38,13 @@ describe('REGLE-08 : équité des thèmes publiés', () => {
     assert.deepEqual(equite([SANS_CAS_JEAN, { fichier: JEAN, de: 'code: declare', par: 'code: renonce' }]), []);
   });
 
+  it('sortie des thèmes : candidat avec mesures publiées qui renonce, ni manquant ni incohérent (ADR-066)', () => {
+    // Le dernier statut relu de Marie devient « renonce » ; sa case « mesures » et ses mesures publiées restent.
+    const marieRenonce: Remplacement = { fichier: 'src/content/candidats/marie-fictive.yaml', de: '  - code: declare', par: '  - code: renonce\n    motif: retrait' };
+    assert.deepEqual(equite([marieRenonce], 'production'), []);
+    assert.deepEqual(equite([marieRenonce], 'preview'), []);
+  });
+
   it('candidat déclaré sans mesure ni case : erreur en production, avertissement en preview', () => {
     assert.deepEqual(equite([SANS_CAS_JEAN], 'production'), [['EQUITE_CANDIDAT_MANQUANT', 'error', THEME, '/statut_relecture']]);
     assert.deepEqual(equite([SANS_CAS_JEAN], 'preview'), [['EQUITE_CANDIDAT_MANQUANT', 'warning', THEME, '/statut_relecture']]);
