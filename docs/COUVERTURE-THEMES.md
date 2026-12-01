@@ -76,8 +76,8 @@ Thèmes dans l’ordre du cahier des charges : Lo Logement, Éc École, Re Retra
 | 33 | Teddy Riner | aucun site | × | × | × | × | × | × | × | × | × | × |
 | 34 | Erwan Rohou | ok | ● | ◐ | ● | ◐ | ◐ | ● | ● | ◐ | ● | ● |
 | 35 | Fabien Roussel | ok | ● | ● | ● | ● | ● | ● | ● | ● | ● | ◐ |
-| 36 | François Ruffin | ok | ● | ● | ◐ | ◐ | ◐ | ● | ● | ● | ● | ● |
-| 37 | Marine Tondelier | partiel | ● | ● | ◐ | ● | ● | ● | ● | ● | ● | ◐ |
+| 36 | Marine Tondelier | partiel | ● | ● | ◐ | ● | ● | ● | ● | ● | ● | ◐ |
+| 37 | Dominique de Villepin | ok | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
 | 38 | Éric Zemmour | ok | ◐ | ● | ○ | ◐ | ◐ | ◐ | ◐ | ● | ● | ○ |
 
 ## Comptage par thème
@@ -88,14 +88,14 @@ Une **position** est une case « fort » ou « partiel » ; « silence », « au
 |---:|---|---:|---:|---:|---:|---:|---:|:-:|
 | 1 | Travail (`travail`) | 27 | 21 | 6 | 3 | 8 | 0 |  |
 | 2 | Europe et monde (`europe-et-monde`) | 27 | 21 | 6 | 3 | 8 | 0 |  |
-| 3 | Santé (`sante`) | 27 | 15 | 12 | 3 | 8 | 0 | oui |
+| 3 | Santé (`sante`) | 27 | 16 | 11 | 3 | 8 | 0 | oui |
 | 4 | Institutions (`institutions`) | 26 | 22 | 4 | 4 | 8 | 0 |  |
 | 5 | École (`ecole`) | 26 | 17 | 9 | 4 | 8 | 0 |  |
 | 6 | Climat (`climat`) | 25 | 18 | 7 | 5 | 8 | 0 |  |
-| 7 | Sécurité (`securite`) | 24 | 19 | 5 | 6 | 8 | 0 |  |
+| 7 | Sécurité (`securite`) | 24 | 20 | 4 | 6 | 8 | 0 |  |
 | 8 | Impôts (`impots`) | 23 | 19 | 4 | 7 | 8 | 0 |  |
 | 9 | Logement (`logement`) | 22 | 13 | 9 | 8 | 8 | 0 | oui |
-| 10 | Retraites (`retraites`) | 21 | 13 | 8 | 9 | 8 | 0 | oui |
+| 10 | Retraites (`retraites`) | 21 | 14 | 7 | 9 | 8 | 0 | oui |
 
 Les dix thèmes sont séparés par 6 position(s) seulement (de 21 à 27 sur 38 candidats) ; 8 candidats sur 38 n’ont aucun document lisible (accès « aucun site »), donc aucune position sur aucun des 10 thèmes. L’ordre fin du classement est donc dans la marge d’erreur de la mesure, d’où la règle ci-dessous.
 
@@ -158,5 +158,5 @@ Règle commune, appliquée dans le même ordre à tous les candidats :
 
 ## Écart entre la description du jeu de données et le fichier
 
-La description du jeu data.gouv.fr « statuts sourcés » annonce 51 personnes ; le fichier du 01/11/2026 en contient 61 (statuts : 38 « declare », 18 « renonce », 5 « pressenti »). Cet écart est constaté, pas expliqué. Le périmètre de cette mesure est calculé à partir des fiches (38 lignes), jamais à partir de la description.
+La description du jeu data.gouv.fr « statuts sourcés » annonce 51 personnes ; le fichier daté du 01/11/2026 (version récupérée le 2026-11-24, empreinte 495b41e8…) en contient 61 (statuts : 38 « declare », 19 « renonce », 4 « pressenti »). Cet écart est constaté, pas expliqué. Le périmètre de cette mesure est calculé à partir des fiches (38 lignes), jamais à partir de la description.
 
