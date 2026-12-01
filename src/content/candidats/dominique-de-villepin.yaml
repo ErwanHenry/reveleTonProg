@@ -20,3 +20,12 @@ statuts:
       date_publication: 2026-10-23
       date_consultation: 2026-10-28
     statut_relecture: brouillon
+  - code: declare
+    date: 2026-11-20
+    source:
+      type: presse
+      titre: "LCP — Présidentielle 2027: Dominique de Villepin officiellement candidat à l'Élysée"
+      url: https://lcp.fr/actualites/presidentielle-2027-dominique-de-villepin-officiellement-candidat-a-l-elysee-445372
+      date_publication: 2026-11-20
+      date_consultation: 2026-11-24
+    statut_relecture: brouillon
