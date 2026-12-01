@@ -15,8 +15,9 @@ import { MODE_PILOTE } from '../pilote.ts';
 import { marquer } from '../relecture/commandes/marquer.ts';
 import { codeDansPerimetre } from '../relecture/etat.ts';
 import type { Cible, Contexte } from '../relecture/etat.ts';
-import { ajouterCorrespondance } from './decider.ts';
+import { RefusDecider, ajouterCorrespondance, ajouterMotif, ecartCorrespondancesAutorise } from './decider.ts';
 import type { LigneCorrespondanceAuto } from './identite.ts';
+import { estMotifRenoncement, type MotifRenoncement } from './reserves-auto.ts';
 
 export const RELECTEUR_AGENT = "l'agent d'IA Claude";
 export const NOTE_GABARIT = (date: string): string => `aucune source de programme lue au ${date} : voir urls_consultees`;
@@ -56,6 +57,35 @@ export function ecrireCorrespondances(racine: string, lignes: LigneCorrespondanc
   lireCorrespondances(lireYamlPlafonne(texte, FICHIER_CORRESPONDANCES));
   if (!texte.startsWith(original)) throw new EcritureRefusee('correspondances : ajout non pur');
   ecrire(fichier, texte);
+}
+
+/**
+ * Motif de désistement d'une personne déjà connue (décision d'Erwan du 2026-12-01, quick 261201-f0h) : une ligne
+ * `    motif: <valeur fermée>` insérée par gabarit (ajouterMotif) dans une ligne existante SANS motif. Refus : ligne
+ * absente, ligne qui a déjà un motif (décision existante, jamais réécrite), valeur hors liste. Le résultat est relu
+ * par le même lecteur que l'import et contrôlé par ecartCorrespondancesAutorise avant l'écriture atomique.
+ */
+export function ecrireMotifs(racine: string, motifs: { idAmont: string; motif: MotifRenoncement }[]): void {
+  const fichier = path.join(racine, FICHIER_CORRESPONDANCES);
+  const original = readFileSync(fichier, 'utf8');
+  const table = lireCorrespondances(lireYamlPlafonne(original, FICHIER_CORRESPONDANCES));
+  let texte = original;
+  for (const m of motifs) {
+    if (!estMotifRenoncement(m.motif)) throw new EcritureRefusee('correspondances : motif hors de la liste fermée');
+    const e = Object.hasOwn(table, m.idAmont) ? table[m.idAmont] : undefined;
+    if (e === undefined) throw new EcritureRefusee(`correspondances : « ${m.idAmont} » introuvable`);
+    if (e.motif !== undefined) throw new EcritureRefusee(`correspondances : « ${m.idAmont} » a déjà un motif (décision existante, jamais réécrite)`);
+    try {
+      texte = ajouterMotif(texte, m.idAmont, m.motif);
+    } catch (err) {
+      if (err instanceof RefusDecider) throw new EcritureRefusee(`correspondances : ${err.message}`);
+      throw err;
+    }
+  }
+  const relue = lireCorrespondances(lireYamlPlafonne(texte, FICHIER_CORRESPONDANCES));
+  for (const m of motifs) if (relue[m.idAmont]?.motif !== m.motif) throw new EcritureRefusee(`correspondances : motif de « ${m.idAmont} » non relu`);
+  if (!ecartCorrespondancesAutorise(original, texte)) throw new EcritureRefusee('correspondances : modification hors de l\'ajout d\'un motif');
+  if (texte !== original) ecrire(fichier, texte);
 }
 
 interface Fiche {

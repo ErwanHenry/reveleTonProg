@@ -18,8 +18,6 @@ export const LIBELLES: Record<CodeAuto, string> = {
   deja_en_ligne: 'le commit poussé a déjà été mis en ligne par un autre déploiement',
   gel: "gel en cours : passage à blanc seulement, rien n'est publié",
   main_non_deploye: "le dernier commit de main n'est pas encore en ligne : l'automate attend",
-  motif_a_decider: "désistement d'une personne connue sans motif : décision d'Erwan (npm run veille -- decider)",
-  date_au_mois: 'une date de la source est donnée au mois seulement : décision humaine requise',
   garde_volume: 'le nombre de changements dépasse le plafond de sécurité : relecture humaine requise',
   conflit_import: "conflit entre l'import et une décision existante : relecture humaine requise",
   identite_ambigue: "identité d'une personne ambiguë : relecture humaine requise",

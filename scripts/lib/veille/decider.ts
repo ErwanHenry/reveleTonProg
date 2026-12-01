@@ -110,6 +110,83 @@ export function ajouterMotif(texte: string, idAmont: string, motif: string): str
   return lignes.join('\n');
 }
 
+const EN_TETE_CLE = /^ {2}([^\s#][^:]*):\s*$/;
+const LIGNE_MOTIF = /^ {4}motif: (\S+)$/;
+const estMotif = (v: string | undefined): boolean => v !== undefined && (MOTIFS_RENONCEMENT as readonly string[]).includes(v);
+
+/**
+ * Contrôle pur, ligne à ligne, d'une écriture de l'automate dans data/import/correspondances.yaml (avant, après).
+ * Admis : le texte inchangé ; de nouvelles lignes de table en fin de fichier (clés absentes de `avant`, lignes
+ * indentées de 4 espaces) ; et, depuis la décision d'Erwan du 2026-12-01 (quick 261201-f0h), une seule ligne
+ * `    motif: <valeur de MOTIFS_RENONCEMENT>` insérée dans une ligne existante qui n'a pas de motif. C'est la SEULE
+ * modification admise d'une ligne existante : toute autre insertion, suppression ou modification est refusée.
+ */
+export function ecartCorrespondancesAutorise(avant: string, apres: string): boolean {
+  const A = avant.split('\n');
+  if (avant.endsWith('\n')) A.pop();
+  const B = apres.split('\n');
+  // Clés de `avant` et présence d'un motif dans leur bloc.
+  const aUnMotif = new Map<string, boolean>();
+  let cle: string | null = null;
+  for (const l of A) {
+    const t = EN_TETE_CLE.exec(l);
+    if (t !== null) {
+      cle = t[1] as string;
+      if (!aUnMotif.has(cle)) aUnMotif.set(cle, false);
+    } else if (/^\S/.test(l)) cle = null;
+    else if (cle !== null && /^ {4}motif:/.test(l)) aUnMotif.set(cle, true);
+  }
+  const avancer = (l: string): void => {
+    const t = EN_TETE_CLE.exec(l);
+    if (t !== null) cle = t[1] as string;
+    else if (/^\S/.test(l)) cle = null;
+  };
+  const inseres = new Set<string>();
+  const insertionMotif = (b: string): boolean => {
+    if (cle === null || !aUnMotif.has(cle) || aUnMotif.get(cle) === true || inseres.has(cle)) return false;
+    if (!estMotif(LIGNE_MOTIF.exec(b)?.[1])) return false;
+    inseres.add(cle);
+    return true;
+  };
+  cle = null;
+  let i = 0;
+  let k = 0;
+  while (i < A.length) {
+    const a = A[i] as string;
+    if (k >= B.length) return false;
+    const b = B[k] as string;
+    if (a === b) {
+      avancer(a);
+      i += 1;
+      k += 1;
+      continue;
+    }
+    if (!insertionMotif(b)) return false;
+    k += 1;
+  }
+  // Reste de `apres` : motif en fin du dernier bloc existant, puis nouvelles clés seulement, dernière ligne vide.
+  const nouvelles = new Set<string>();
+  for (; k < B.length; k += 1) {
+    const b = B[k] as string;
+    if (b === '') {
+      if (k !== B.length - 1) return false;
+      continue;
+    }
+    const t = EN_TETE_CLE.exec(b);
+    if (t !== null) {
+      const c = t[1] as string;
+      if (aUnMotif.has(c) || nouvelles.has(c)) return false;
+      nouvelles.add(c);
+      cle = c;
+      continue;
+    }
+    if (!/^ {4}\S/.test(b) || cle === null) return false;
+    if (nouvelles.has(cle)) continue;
+    if (!insertionMotif(b)) return false;
+  }
+  return true;
+}
+
 function demander(t: Terminal, question: string, valide: (v: string) => string | null): string {
   for (let essai = 0; essai < 3; essai++) {
     t.ecrire(`${question}\n> `);

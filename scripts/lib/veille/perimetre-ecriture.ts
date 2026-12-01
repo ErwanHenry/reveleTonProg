@@ -2,9 +2,13 @@
 // Même en cas de bug de l'orchestrateur, rien ne part hors de la liste blanche, et jamais un texte_source, une archive,
 // une mesure, une source, une décision existante de correspondances.yaml, ni une ligne ajoutée par gabarit qui contient
 // un tiret long ou moyen ou un mot interdit. Les raisons citent des chemins, jamais le contenu des lignes.
+// correspondances.yaml (décision d'Erwan du 2026-12-01, quick 261201-f0h) : HEAD et index sont comparés par
+// ecartCorrespondancesAutorise ; seules modifications admises : nouvelles lignes en fin, et une ligne `motif` fermée
+// insérée dans une ligne existante sans motif. Toute autre modification d'une ligne existante est refusée.
 
 import { motsInterdits } from '../../../src/lib/content-core/rules/text/forbidden.ts';
 import type { Executer } from './alertes.ts';
+import { ecartCorrespondancesAutorise } from './decider.ts';
 import { RELECTEUR_AGENT } from './ecriture-auto.ts';
 import { ID_CANDIDAT } from './identite.ts';
 
@@ -79,6 +83,12 @@ export function verifierPerimetre(racine: string, executer: Executer): { ok: tru
     else if (fichier.startsWith('src/content/sources/')) noter('sources', fichier);
     else if (!correspond(fichier, CHEMINS_AUTORISES)) noter('hors_liste', fichier);
     else if (fichier.startsWith('relecture/') && fichier !== JOURNAL_RELECTURE) noter('hors_liste', fichier);
+
+    if (fichier === CORRESPONDANCES) {
+      const tete = git(['show', `HEAD:${CORRESPONDANCES}`]);
+      const index = git(['show', `:${CORRESPONDANCES}`]);
+      if (!index.ok || !ecartCorrespondancesAutorise(tete.ok ? tete.stdout : '', index.stdout)) noter('correspondances_existantes', fichier);
+    }
 
     const d = git(['diff', '--cached', '-U0', '--no-color', '--', fichier]);
     if (!d.ok) {

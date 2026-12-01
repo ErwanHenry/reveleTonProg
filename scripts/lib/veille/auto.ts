@@ -4,10 +4,13 @@
 //
 // Principes :
 //   - tout se fait dans le worktree dédié ~/.cache/rtp/veille/auto, jamais dans le dossier de travail d'Erwan ;
-//   - chaque cas réservé arrête la préparation AVANT tout commit (sauf ci_rouge et verrou_pris, qui suivent le commit
-//     et précèdent toute publication), avec un code fermé de codes-auto.ts ;
+//   - chaque garde de sécurité arrête la préparation AVANT tout commit (sauf ci_rouge et verrou_pris, qui suivent le
+//     commit et précèdent toute publication), avec un code fermé de codes-auto.ts ;
 //   - rien n'est deviné : identités par règles fixes, statuts et constats de programme vérifiés par deux agents dont
 //     les citations sont retrouvées par le code, écritures par gabarits, garde de périmètre sur le diff indexé ;
+//   - décision d'Erwan du 2026-12-01 (quick 261201-f0h) : une entrée ou un désistement n'arrête plus jamais
+//     l'automate. Motif d'un désistement (deux agents d'accord, sinon défaut fixe), statut non confirmé ou daté au mois
+//     (importé en brouillon, jamais marqué relu), identité par repli : réserves non bloquantes, dites dans l'alerte ;
 //   - le rapport local (noms, citations, coûts, raisons) reste hors dépôt, en 0600 ; le journal, les comptes et les
 //     fiches renvoyés ne contiennent que des identifiants de fiche et des nombres.
 import { createHash } from 'node:crypto';
@@ -23,8 +26,8 @@ import { lireCorrespondances } from '../datagouv.ts';
 import { envDeBase, type Lanceur } from '../processus.ts';
 import { enCode } from '../rapport-import.ts';
 import type { EntreeRapport, MotifADecider } from '../rapport-import.ts';
-import { lireConfigAgent, verifierAvecDeuxAgents, LIBELLES_CODE } from './agent-claude.ts';
-import type { CodeStatut, ConfigAgent, QuestionAgent, ResultatDouble } from './agent-claude.ts';
+import { classerMotifAvecDeuxAgents, lireConfigAgent, verifierAvecDeuxAgents, LIBELLES_CODE } from './agent-claude.ts';
+import type { CodeStatut, ConfigAgent, QuestionAgent, ResultatDouble, ResultatMotif } from './agent-claude.ts';
 import type { Fetch } from './alertes.ts';
 import { classerVeille, comptesVeille } from './classer.ts';
 import type { ClassementVeille, Mouvement } from './classer.ts';
@@ -37,13 +40,15 @@ import { ligneAmont } from './decider.ts';
 import { dossierVerrou, ecrirePrive, lireEtat } from './etat.ts';
 import { ID_CANDIDAT, idsPris, ligneCorrespondance } from './identite.ts';
 import type { LigneCorrespondanceAuto } from './identite.ts';
-import { CasesNonVerifiees, ecartsCouverture, ecrireCasesManquantes, ecrireCorrespondances, relireParAgent, synchroniserCouverture } from './ecriture-auto.ts';
+import { CasesNonVerifiees, ecartsCouverture, ecrireCasesManquantes, ecrireCorrespondances, ecrireMotifs, relireParAgent, synchroniserCouverture } from './ecriture-auto.ts';
 import { cheminsAuto, modeAuto } from './mode-auto.ts';
 import { verifierPerimetre } from './perimetre-ecriture.ts';
 import { miseAJourMecanique } from './preparer.ts';
 import { lireConfigPush, preparerPush, pousserAvanceRapide } from './pousser.ts';
 import type { ExecuterEnv } from './pousser.ts';
 import { lireReglesTypeSource } from './type-source.ts';
+import { RAISON_NON_RELU, choisirMotif, ligneReserve } from './reserves-auto.ts';
+import type { MotifRenoncement, ReserveAuto } from './reserves-auto.ts';
 import type { TexteSource } from './sources-texte.ts';
 
 /** Au plus 6 personnes par passage : au-delà, le jeu amont est trop surprenant pour être pris sans regard humain. */
@@ -68,7 +73,7 @@ export interface DependancesAuto {
 }
 
 export type Preparation =
-  | { code: 'pret'; sha: string; comptes: string; fiches: string[]; rapport: string; empreinte: string }
+  | { code: 'pret'; sha: string; comptes: string; fiches: string[]; rapport: string; empreinte: string; reserves: ReserveAuto[] }
   | { code: 'rien_a_faire'; empreinte: string }
   | { code: CodeArret; comptes: string | null; fiches: string[]; rapport: string | null; empreinte: string };
 
@@ -102,6 +107,8 @@ interface Journal {
   comptes: string | null;
   fiches: string[];
   aNettoyer: boolean;
+  /** Choix faits sans Erwan (décision du 2026-12-01) : jamais bloquants, dits dans l'alerte et le rapport local. */
+  reserves: ReserveAuto[];
 }
 
 /** Version en ligne : journal local à blanc, `deploy-auto etat` en mode publier. Un échec devient le code d'arrêt de même nom. */
@@ -135,7 +142,14 @@ function rapportMarkdown(d: DependancesAuto, j: Journal, code: string, mode: str
   out.push(`- mode : ${mode}`, `- code : ${code}`, `- comptes : ${j.comptes ?? 'non calculés'}`, `- fiches concernées : ${j.fiches.length > 0 ? j.fiches.join(', ') : 'aucune'}`, `- coût des agents : ${j.coutUsd.toFixed(4)} USD`);
   if (erreur !== null) out.push(`- raison : ${enCode(erreur)}`);
   out.push('', '## Déroulé', '', ...(j.lignes.length > 0 ? j.lignes.map((l) => `- ${l}`) : ['aucune étape']), '', '## Verdicts des agents (rapport local, jamais publié)', '', ...(j.verdicts.length > 0 ? j.verdicts : ['aucun']), '');
+  out.push('## Réserves (sans arrêt)', '', ...(j.reserves.length > 0 ? j.reserves.map((r) => `- ${ligneReserve(r)}`) : ['aucune']), '');
   return out.join('\n');
+}
+
+function resumeMotif(nom: string, r: ResultatMotif, choix: { motif: MotifRenoncement; origine: 'agents' | 'defaut' }): string {
+  const base = `- motif du désistement ${enCode(nom)} : `;
+  const agents = r.ok ? `${enCode(r.motif)} pour les deux agents ; citations ${r.citations.map((c) => enCode(c)).join(' et ')}` : `non concluant (${r.raison})`;
+  return `${base}${agents} ; retenu ${enCode(choix.motif)} (${choix.origine === 'agents' ? 'agents' : 'défaut'}) ; coût ${r.coutUsd.toFixed(4)} USD`;
 }
 
 function resumeVerdict(nom: string, q: string, r: ResultatDouble): string {
@@ -144,7 +158,7 @@ function resumeVerdict(nom: string, q: string, r: ResultatDouble): string {
 }
 
 export async function preparerPassage(d: DependancesAuto, p: { mode: 'a_blanc' | 'publier' }): Promise<Preparation> {
-  const j: Journal = { lignes: [], verdicts: [], coutUsd: 0, comptes: null, fiches: [], aNettoyer: false };
+  const j: Journal = { lignes: [], verdicts: [], coutUsd: 0, comptes: null, fiches: [], aNettoyer: false, reserves: [] };
   const etat = lireEtat(d.dossier);
   const empreinte = etat.derniereEmpreinte ?? '';
   const chemins = cheminsAuto(d.home, d.dossier);
@@ -181,7 +195,7 @@ export async function preparerPassage(d: DependancesAuto, p: { mode: 'a_blanc' |
   }
 }
 
-type SansRapport = Exclude<Preparation, { code: CodeArret }> | { code: 'pret'; sha: string; comptes: string; fiches: string[]; rapport: string; empreinte: string };
+type SansRapport = Exclude<Preparation, { code: CodeArret }> | { code: 'pret'; sha: string; comptes: string; fiches: string[]; rapport: string; empreinte: string; reserves: ReserveAuto[] };
 
 async function executerPassage(
   d: DependancesAuto,
@@ -248,7 +262,8 @@ async function executerPassage(
     if (t.touche) throw new Arret('main_non_deploye', t.raison);
   }
 
-  // (4) Répétition à blanc de l'import, cas réservés connus avant tout calcul coûteux.
+  // (4) Répétition à blanc de l'import, gardes connues avant tout calcul coûteux. Depuis le 2026-12-01, un désistement
+  // sans motif et une date au mois ne sont plus des arrêts : ils deviennent des réserves aux étapes (7) et (7 bis).
   const rb = d.executer(d.node, ['scripts/import-datagouv.ts', '--dry-run', '--format', 'json', '--file', amont, '--root', wt], { cwd: wt, timeoutMs: 5 * MIN, env });
   let sortie: Sortie;
   try {
@@ -261,18 +276,11 @@ async function executerPassage(
   j.comptes = comptesVeille(classement);
   const mouvements: Mouvement[] = [];
   for (const m of [...classement.sorties, ...classement.entrees, ...classement.retours, ...classement.autres]) if (!mouvements.some((x) => x.idAmont === m.idAmont)) mouvements.push(m);
-  const fichesMouvement = (m: Mouvement): string[] => ficheValide(m.id);
   if (entree.conflits.length > 0) throw new Arret('conflit_import', `${entree.conflits.length} conflit(s) signalé(s) par l'import`);
   if (entree.gardeVolume?.refus === true) throw new Arret('garde_volume', `${entree.gardeVolume.disparus} identifiant(s) disparu(s) sur ${entree.gardeVolume.precedent}`);
   if (rb.status !== 0) throw new Arret('controle_rouge', `répétition à blanc en échec (code ${String(rb.status)})`);
-  const aDecider = mouvements.filter((m) => m.motifADecider).flatMap(fichesMouvement);
-  if (classement.decisions.some((x) => x.genre === 'motif') || aDecider.length > 0) {
-    throw new Arret('motif_a_decider', 'désistement d\'une personne connue sans motif dans la table', [...new Set([...aDecider, ...classement.decisions.filter((x) => x.genre === 'motif').flatMap((x) => ficheValide(x.id ?? ''))])]);
-  }
-  const mauvaisesDates = [...mouvements.filter((m) => !DATE_JOUR.test(m.date)).flatMap(fichesMouvement), ...classement.decisions.filter((x) => !DATE_JOUR.test(x.date)).map((x) => x.idAmont)];
-  if (mouvements.some((m) => !DATE_JOUR.test(m.date)) || classement.decisions.some((x) => !DATE_JOUR.test(x.date))) {
-    throw new Arret('date_au_mois', 'une date de statut amont n\'est pas un jour complet', mauvaisesDates.flatMap(ficheValide));
-  }
+  // Mouvements datés au mois seulement (AAAA-MM) : importés en brouillon, jamais vérifiés ni marqués relus.
+  const auMois = new Set([...mouvements.filter((m) => !DATE_JOUR.test(m.date)).map((m) => m.idAmont), ...classement.decisions.filter((x) => !DATE_JOUR.test(x.date)).map((x) => x.idAmont)]);
   const personnes = new Set([...mouvements.map((m) => m.idAmont), ...classement.decisions.map((x) => x.idAmont)]);
   if (personnes.size > MAX_PERSONNES) throw new Arret('volume_anormal', `${personnes.size} personnes concernées (au plus ${MAX_PERSONNES})`);
   if (!classement.notable && entree.plans.every((x) => x.avant !== null)) {
@@ -291,6 +299,9 @@ async function executerPassage(
     pris.add(r.entree.id);
     lignes.push(r);
     j.fiches.push(r.entree.id);
+    if (r.repli === true) j.reserves.push({ genre: 'identite_repli', fiche: r.entree.id });
+    // Règle D-02 : personne nouvelle jamais déclarée qui renonce, motif fixe sans appel d'agent.
+    if (r.entree.motif === 'non_candidat') j.reserves.push({ genre: 'motif', fiche: r.entree.id, motif: 'non_candidat', origine: 'defaut' });
   }
   const ficheDe = (idAmont: string, repli: string): string => lignes.find((l) => l.idAmont === idAmont)?.entree.id ?? repli;
   for (const m of mouvements) j.fiches.push(...ficheValide(ficheDe(m.idAmont, m.id)));
@@ -305,7 +316,9 @@ async function executerPassage(
   }
 
   // (7) Statuts : deux agents par statut, sur le texte de la source récupéré par le code. Le nom de famille de la fiche
-  // (ligne écrite par règles fixes, ou ligne existante de la table) doit figurer dans la source (WR-04).
+  // (ligne écrite par règles fixes, ou ligne existante de la table) doit figurer dans la source (WR-04). Un statut non
+  // confirmé, ou daté au mois, n'arrête rien (décision du 2026-12-01) : importé en brouillon, jamais marqué relu, la
+  // production garde l'ancien statut relu ; réserve dite dans l'alerte.
   const tableAvant = lireCorrespondances(lireYamlPlafonne(readFileSync(path.join(wt, 'data', 'import', 'correspondances.yaml'), 'utf8'), 'correspondances.yaml'));
   const aVerifier: { m: Mouvement; code: CodeStatut; nom: string; nomFamille: string; fiche: string }[] = [];
   for (const m of mouvements) {
@@ -315,18 +328,51 @@ async function executerPassage(
     if (nomFamille === undefined || nomFamille === '') throw new Arret('controle_rouge', 'nom de famille introuvable pour un statut à vérifier', ficheValide(ficheDe(m.idAmont, m.id)));
     aVerifier.push({ m, code: code as CodeStatut, nom: ligneAmont(octets, m.idAmont).nom, nomFamille, fiche: ficheDe(m.idAmont, m.id) });
   }
+  const textesSource = new Map<string, string>();
+  const confirmes: typeof aVerifier = [];
+  const reserver = (r: ReserveAuto): void => {
+    if (ID_CANDIDAT.test(r.fiche)) j.reserves.push(r);
+  };
   for (const v of aVerifier) {
     const t = await d.recupererTexte(v.m.url);
     if (!t.ok) throw new Arret('source_inaccessible', `source du statut inaccessible (${t.echec})`, ficheValide(v.fiche));
+    textesSource.set(v.m.idAmont, t.texte);
+    if (auMois.has(v.m.idAmont)) {
+      j.verdicts.push(`- statut ${enCode(v.code)} au ${enCode(v.m.date)} ${enCode(v.nom)} : date au mois, non vérifié, laissé en brouillon`);
+      reserver({ genre: 'statut_non_relu', fiche: v.fiche, raison: RAISON_NON_RELU.dateAuMois });
+      continue;
+    }
     const q: QuestionAgent = { genre: 'statut', personne: v.nom, code: v.code, date: v.m.date, nomFamille: v.nomFamille };
     const res = await verifierAvecDeuxAgents({ cfg, question: q, texte: t.texte, lancer: d.lancer });
     j.coutUsd += res.coutUsd;
     j.verdicts.push(resumeVerdict(v.nom, `statut ${v.code} au ${v.m.date}`, res));
-    if (!res.ok) throw new Arret('doute_agent', `statut non confirmé par les deux agents (${res.raison})`, ficheValide(v.fiche));
+    if (!res.ok) {
+      reserver({ genre: 'statut_non_relu', fiche: v.fiche, raison: RAISON_NON_RELU.doute });
+      continue;
+    }
+    confirmes.push(v);
   }
-  note(`${aVerifier.length} statut(s) confirmé(s) par deux agents`);
+  note(`${confirmes.length} statut(s) confirmé(s) par deux agents, ${aVerifier.length - confirmes.length} laissé(s) en brouillon`);
 
-  // (8) Correspondances, (9) import réel, mises à jour mécaniques, contrôles.
+  // (7 bis) Motif de chaque désistement d'une personne connue sans motif dans la table : deux agents sur le texte de la
+  // source et le texte amont `statut_detail` (bloc non fiable du prompt seulement), sinon défaut fixe (reserves-auto.ts).
+  const motifs: { idAmont: string; motif: MotifRenoncement }[] = [];
+  for (const md of [...(entree.motifsADecider ?? [])].sort((a, b) => (a.idAmont < b.idAmont ? -1 : a.idAmont > b.idAmont ? 1 : 0))) {
+    const l = ligneAmont(octets, md.idAmont);
+    const textes = [textesSource.get(md.idAmont) ?? '', l.statut_detail ?? ''].filter((t) => t.trim() !== '');
+    const res: ResultatMotif = textes.length === 0 ? { ok: false, raison: 'insuffisant', coutUsd: 0 } : await classerMotifAvecDeuxAgents({ cfg, personne: l.nom, textes, lancer: d.lancer });
+    j.coutUsd += res.coutUsd;
+    const choix = choisirMotif(res.ok ? { ok: true, motif: res.motif } : { ok: false }, md.avant);
+    j.verdicts.push(resumeMotif(l.nom, res, choix));
+    motifs.push({ idAmont: md.idAmont, motif: choix.motif });
+    reserver({ genre: 'motif', fiche: md.id, motif: choix.motif, origine: choix.origine });
+    j.fiches.push(...ficheValide(md.id));
+  }
+  j.fiches = [...new Set(j.fiches)];
+
+  // (8) Motifs (seule écriture admise dans une ligne existante), correspondances, (9) import réel, mises à jour
+  // mécaniques, contrôles.
+  if (motifs.length > 0) ecrireMotifs(wt, motifs);
   if (lignes.length > 0) ecrireCorrespondances(wt, lignes);
   const imp = d.executer(d.node, ['scripts/import-datagouv.ts', '--file', amont, '--root', wt], { cwd: wt, timeoutMs: 5 * MIN, env });
   if (imp.status !== 0) throw new Arret('controle_rouge', `import réel refusé (code ${String(imp.status)})`);
@@ -377,12 +423,13 @@ async function executerPassage(
   }
   const relecture = relireParAgent(
     wt,
-    { cases, statuts: aVerifier.map((v) => ({ candidat: v.fiche, code: v.code })) },
+    { cases, statuts: confirmes.map((v) => ({ candidat: v.fiche, code: v.code })) },
     aujourdhui,
     d.maintenant,
   );
   if (!relecture.ok) throw new Arret('controle_rouge', `relecture refusée pour ${relecture.refus} : ${relecture.messages.slice(-1)[0] ?? ''}`);
   note(`${cases.length} case(s) écrite(s), ${relecture.relus} élément(s) relu(s) par l'agent`);
+  if (j.reserves.length > 0) note(`${j.reserves.length} réserve(s) sans arrêt`);
 
   // (12) Validation de production, garde de périmètre sur le diff indexé, puis commit.
   if (d.executer(d.node, ['scripts/validate.ts', '--root', wt, '--mode', 'production'], { cwd: wt, timeoutMs: 10 * MIN, env }).status !== 0) throw new Arret('controle_rouge', 'validation de production en échec');
@@ -411,7 +458,7 @@ async function executerPassage(
   if (!recu.ok) throw new Arret('ci_rouge', `reçu de ci:local refusé : ${recu.motif}`, j.fiches);
   note('ci:local complet et vert sur ce commit');
 
-  return { code: 'pret', sha, comptes: j.comptes, fiches: j.fiches, rapport: '', empreinte };
+  return { code: 'pret', sha, comptes: j.comptes, fiches: j.fiches, rapport: '', empreinte, reserves: j.reserves };
 }
 
 /**
@@ -535,6 +582,7 @@ interface ContenuAlerte {
   rapport?: string | null;
   fiches?: string[];
   mode?: 'a_blanc' | 'publier';
+  reserves?: ReserveAuto[];
 }
 
 /** Une même alerte (code, empreinte) n'est envoyée qu'une fois, sauf les publications. Un envoi raté va en boîte. */
@@ -542,7 +590,7 @@ async function alerter(p: Passage, a: ContenuAlerte): Promise<void> {
   if (p.o.sansAlerte === true) return;
   const dejaDit = !TOUJOURS_ANNONCEES.includes(a.code) && p.etat.derniereAlerte?.code === a.code && p.etat.derniereAlerte.empreinte === a.empreinte;
   if (dejaDit) return;
-  const texte = texteAlerteAuto({ code: a.code, mode: a.mode ?? p.mode, comptes: a.comptes ?? null, sha: a.sha ?? null, rapport: a.rapport ?? null, fiches: a.fiches ?? [], home: p.d.home });
+  const texte = texteAlerteAuto({ code: a.code, mode: a.mode ?? p.mode, comptes: a.comptes ?? null, sha: a.sha ?? null, rapport: a.rapport ?? null, fiches: a.fiches ?? [], home: p.d.home, reserves: a.reserves ?? [] });
   let envoye = false;
   try {
     envoye = await envoyerTexte(p, texte);
@@ -587,7 +635,7 @@ async function appliquerSuite(p: Passage, resultat: string, sha: string): Promis
     e.empreinteTraitee = e.empreinteEnCours ?? e.empreinteTraitee;
     e.empreinteEnCours = null;
   }
-  const contenu: ContenuAlerte = { code: suite.code, empreinte, comptes: e.comptes, sha, rapport: e.rapport, fiches: e.fiches, mode: 'publier' };
+  const contenu: ContenuAlerte = { code: suite.code, empreinte, comptes: e.comptes, sha, rapport: e.rapport, fiches: e.fiches, mode: 'publier', reserves: e.reserves };
   await alerter(p, contenu);
   if (suite.phase === 'repos') e.sha = null;
   return termine(p, suite.code, suite.phase === 'repos' ? 0 : 3, sha, e.rapport);
@@ -611,7 +659,7 @@ async function reprendreDeploiement(p: Passage, gel: { gele: boolean; motif: str
     // IN-03 : un gel est un gel ; un marqueur d'activation absent (ou invalide) est le mode à blanc, pas un gel.
     const code: CodeAuto = gel.gele ? 'gel' : 'reprise_a_blanc';
     d.journal(`auto : reprise du déploiement suspendue (${gel.gele ? gel.motif : 'mode à blanc, automate non activé'})`);
-    await alerter(p, { code, empreinte: etat.empreinteEnCours, comptes: etat.comptes, sha, rapport: etat.rapport, fiches: etat.fiches, mode: 'a_blanc' });
+    await alerter(p, { code, empreinte: etat.empreinteEnCours, comptes: etat.comptes, sha, rapport: etat.rapport, fiches: etat.fiches, mode: 'a_blanc', reserves: etat.reserves });
     return termine(p, code, 3, sha, etat.rapport);
   }
   const git = (args: string[], cwd: string): { status: number | null; stdout: string } => d.executer('git', args, { cwd, timeoutMs: 120_000 });
@@ -652,7 +700,7 @@ async function resoudreIntention(p: Passage): Promise<ResultatAuto | null> {
   }
   const git = (args: string[]): number | null => d.executer('git', args, { cwd: d.depot, timeoutMs: 120_000 }).status;
   if (git(['fetch', '--quiet', 'origin']) !== 0) {
-    await alerter(p, { code: 'hors_ligne', empreinte: etat.empreinteEnCours, comptes: etat.comptes, sha, rapport: etat.rapport, fiches: etat.fiches, mode: 'publier' });
+    await alerter(p, { code: 'hors_ligne', empreinte: etat.empreinteEnCours, comptes: etat.comptes, sha, rapport: etat.rapport, fiches: etat.fiches, mode: 'publier', reserves: etat.reserves });
     return termine(p, 'hors_ligne', 3, sha, etat.rapport);
   }
   if (git(['merge-base', '--is-ancestor', sha, 'origin/main']) === 0) {
@@ -669,7 +717,7 @@ async function resoudreIntention(p: Passage): Promise<ResultatAuto | null> {
 /** Historique d'origin/main réécrit : le commit à reprendre n'existe plus, plus aucune tentative avant `--reprendre`. */
 async function refuserReprise(p: Passage, sha: string): Promise<ResultatAuto> {
   p.etat.phase = 'retenu';
-  await alerter(p, { code: 'deploiement_refuse', empreinte: p.etat.empreinteEnCours, comptes: p.etat.comptes, sha, rapport: p.etat.rapport, fiches: p.etat.fiches, mode: 'publier' });
+  await alerter(p, { code: 'deploiement_refuse', empreinte: p.etat.empreinteEnCours, comptes: p.etat.comptes, sha, rapport: p.etat.rapport, fiches: p.etat.fiches, mode: 'publier', reserves: p.etat.reserves });
   return termine(p, 'deploiement_refuse', 3, sha, p.etat.rapport);
 }
 
@@ -761,7 +809,7 @@ export async function executerPassageAuto(d: DependancesAuto, o: OptionsAuto = {
       if (!CODES_TRANSITOIRES.includes(prep.code)) p.etat.empreinteTraitee = prep.empreinte;
       return termine(p, prep.code, 3, null, prep.rapport);
     }
-    const base = { empreinte: prep.empreinte, comptes: prep.comptes, sha: prep.sha, rapport: prep.rapport, fiches: prep.fiches };
+    const base = { empreinte: prep.empreinte, comptes: prep.comptes, sha: prep.sha, rapport: prep.rapport, fiches: prep.fiches, reserves: prep.reserves };
     // (8) Mode à blanc : tout est prêt, rien n'est poussé.
     if (mode === 'a_blanc') {
       const parGel = gel.gele && calcul.raison === gel.motif;
@@ -791,6 +839,7 @@ export async function executerPassageAuto(d: DependancesAuto, o: OptionsAuto = {
     p.etat.fiches = prep.fiches;
     p.etat.comptes = prep.comptes;
     p.etat.rapport = prep.rapport;
+    p.etat.reserves = prep.reserves;
     sauver(p, p.etat.dernierCode ?? 'rien_a_faire');
     const issue = pousserAvanceRapide({ worktree: chemins.worktree, sha: prep.sha, destination: moyen.destination, env: moyen.env, configGit: moyen.configGit, executer: d.executer });
     if (issue !== 'pousse') {

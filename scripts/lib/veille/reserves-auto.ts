@@ -19,6 +19,9 @@ export type ReserveAuto =
 
 export const RESERVES_MAX = 50;
 
+/** Raisons fermées d'un statut laissé non relu (constantes : l'orchestrateur ne porte aucun ancien code d'arrêt). */
+export const RAISON_NON_RELU = { doute: 'doute_agent', dateAuMois: 'date_au_mois' } as const;
+
 export const estMotifRenoncement = (v: unknown): v is MotifRenoncement => typeof v === 'string' && (MOTIFS_RENONCEMENT as readonly string[]).includes(v);
 
 /**

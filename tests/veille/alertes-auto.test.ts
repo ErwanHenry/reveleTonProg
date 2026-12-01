@@ -26,11 +26,16 @@ function fauxExecuter(): { executer: Executer; appels: string[][] } {
 }
 
 describe('codes fermés', () => {
-  it('25 arrêts, 4 issues, disjoints', () => {
-    assert.equal(CODES_ARRET.length, 25);
+  it('23 arrêts, 4 issues, disjoints ; motif_a_decider et date_au_mois retirés (décision du 2026-12-01)', () => {
+    assert.equal(CODES_ARRET.length, 23);
+    for (const c of ['motif_a_decider', 'date_au_mois']) {
+      assert.ok(!(CODES_ARRET as readonly string[]).includes(c), c);
+      assert.ok(!Object.hasOwn(LIBELLES, c), c);
+      assert.ok(!estCodeAuto(c), c);
+    }
     assert.equal(CODES_ISSUE.length, 4);
     for (const c of CODES_ISSUE) assert.ok(!(CODES_ARRET as readonly string[]).includes(c));
-    assert.equal(Object.keys(LIBELLES).length, 29);
+    assert.equal(Object.keys(LIBELLES).length, 27);
   });
   it('IN-03 : perimetre_ecriture n\'accuse pas l\'agent ; reprise sans marqueur dite « mode à blanc », pas « gel »', () => {
     assert.doesNotMatch(LIBELLES.perimetre_ecriture, /agent/);
