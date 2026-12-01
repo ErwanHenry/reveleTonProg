@@ -5,6 +5,7 @@
 // `--case-mesures <candidat,…>` (revue de la phase 9, WR-03) : sur un thème où une personne publie sa première mesure,
 // sa case de couverture passe à `mesures` dans le même lot (sinon EQUITE_COUVERTURE_INCOHERENTE fait tout refuser).
 // Le choix reste explicite, comme `--case` de retirer : sans l'option, la commande refuse en nommant la case.
+// Une mesure d'une personne hors du périmètre d'équité est ignorée et comptée, jamais publiée (décision du 2026-12-01, ADR-066).
 
 import { parseArgs } from 'node:util';
 import { loadAll } from '../../../../src/lib/content-core/load.ts';
@@ -52,12 +53,14 @@ export function publier(theme: string, options: OptionsPublier, deps: Dependance
     raisons.push(e instanceof Error ? e.message : String(e));
   }
 
+  // Sortie des thèmes (ADR-066) : la mesure d'une personne hors du périmètre d'équité est ignorée, jamais refusée,
+  // jamais écrite ; une ligne la compte.
   const perimetre = new Set(etat.candidats.map((c) => c.id));
-  for (const m of entreesDe(corpus.preview, 'mesures')) {
-    if (m.data.theme === theme && !perimetre.has(texte(m.data.candidat))) {
-      raisons.push(`mesure ${m.id} : candidat hors du périmètre d’équité (à retirer du thème ou à traiter à la main)`);
-    }
-  }
+  const ignorees = entreesDe(corpus.preview, 'mesures')
+    .filter((m) => m.data.theme === theme && !perimetre.has(texte(m.data.candidat)))
+    .map((m) => m.id)
+    .sort();
+  if (ignorees.length > 0) ctx.sortie(`mesures ignorées (personne hors du périmètre d’équité, sortie des thèmes) : ${ignorees.length} (${ignorees.join(', ')})`);
 
   const aPublier: { id: string; file: string; data: Record<string, unknown> }[] = [];
   const mesures = new Map(entreesDe(corpus.preview, 'mesures').map((m) => [m.id, m]));

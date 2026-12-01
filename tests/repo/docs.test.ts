@@ -1440,3 +1440,41 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     }
   });
 });
+
+// Quick 261201-wmq : sortie des thèmes après un désistement (ADR-066).
+describe('documentation (quick 261201-wmq) : sortie des thèmes après un désistement', () => {
+  it('RUNBOOK : section dédiée, distincte du retrait d’urgence, sans tiret long ni mot interdit', () => {
+    assert.equal((runbook.match(/^### Sortie des thèmes après un désistement$/gm) ?? []).length, 1);
+    const s = sectionRunbook('Sortie des thèmes après un désistement');
+    for (const needle of ["Retrait d'urgence d'une mesure (moins d'une heure)", 'mesures ignorées', 'réserve : mesures retirées des thèmes', 'Automate it, then publish', 'ADR-041', 'Ne se présente pas']) {
+      assert.ok(s.includes(needle), `Sortie des thèmes doit contenir « ${needle} »`);
+    }
+    assert.doesNotMatch(s, /[–—]/);
+    assert.deepEqual(motsInterdits(s, { exempterCitations: false }), []);
+    // Placée dans la partie « Publier un thème », juste avant « Archiver une source ».
+    assert.ok(runbook.indexOf('### Publier un thème') < runbook.indexOf('### Sortie des thèmes après un désistement'));
+    assert.ok(runbook.indexOf('### Sortie des thèmes après un désistement') < runbook.indexOf('### Archiver une source'));
+  });
+
+  it('RUNBOOK : publier ne refuse plus une mesure hors périmètre, la table des réserves a la ligne de sortie', () => {
+    const p = sectionRunbook('Publier un thème');
+    assert.ok(!p.includes("mesure d'un candidat hors du périmètre d'équité"));
+    assert.ok(p.includes('mesures ignorées'));
+    const codes = sectionRunbook('Codes et alertes');
+    assert.ok(codes.includes('| `réserve : mesures retirées des thèmes <fiche> : <N>` |'));
+    assert.ok(sectionRunbook('Lire le rapport').includes('Sortie des thèmes après un désistement'));
+  });
+
+  it('ADR-066 : unique, entre l’ADR-065 et les dépendances externes, rubriques et mots clés', () => {
+    assert.equal((architecture.match(/^### ADR-066 : /gm) ?? []).length, 1);
+    const position = (n: string): number => architecture.search(new RegExp(`^### ADR-${n} : `, 'm'));
+    assert.ok(position('065') < position('066'));
+    assert.ok(position('066') < architecture.indexOf('## Dépendances externes critiques'));
+    const adr = sectionAdr('066');
+    assert.ok(adr.split('\n')[0]?.includes('sortie des thèmes après un désistement'));
+    for (const rubrique of ['**Contexte**', '**Décision**', '**Conséquence**']) assert.ok(adr.includes(rubrique), `ADR-066 sans ${rubrique}`);
+    for (const needle of ['cases gardées', 'dansPerimetre', 'mesures_retirees', 'PILOTE_HORS_PERIMETRE', '2026-12-01', 'ADR-041']) assert.ok(adr.includes(needle), `ADR-066 doit contenir « ${needle} »`);
+    assert.doesNotMatch(adr, /[–—]/);
+    assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
+  });
+});
