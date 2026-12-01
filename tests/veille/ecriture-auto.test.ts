@@ -1,6 +1,6 @@
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,8 @@ import {
   ecartsCouverture,
   ecrireCasesManquantes,
   ecrireCorrespondances,
+  ecrireMotifs,
+  EcritureRefusee,
   relireParAgent,
   synchroniserCouverture,
 } from '../../scripts/lib/veille/ecriture-auto.ts';
@@ -104,6 +106,56 @@ describe('ecrireCorrespondances', () => {
     assert.throws(() => ecrireCorrespondances(racine, [{ ...ligne, idAmont: 'autre-amont', entree: { ...ligne.entree, id: 'olivier-faure' } }]), /existe déjà/);
     assert.equal(lire(racine, 'data/import/correspondances.yaml'), avant);
   });
+});
+
+// Quick 261201-f0h : motif d'un désistement écrit par gabarit dans une ligne existante sans motif. Table jouette.
+describe('ecrireMotifs', () => {
+  const TABLE = [
+    'version: 1',
+    'correspondances:',
+    '  a:',
+    '    id: essai-fictif',
+    '    prenom: Essai',
+    '    nom: Fictif',
+    '    nom_tri: Fictif',
+    '    type_source_statut: presse',
+    '  b:',
+    '    id: autre-fictif',
+    '    prenom: Autre',
+    '    nom: Fictif',
+    '    nom_tri: Fictif',
+    '    motif: retrait',
+    '    type_source_statut: presse',
+    '',
+  ].join('\n');
+  function jouet(): string {
+    const racine = mkdtempSync(path.join(tmpdir(), 'rtp-motifs-'));
+    dossiers.push(racine);
+    mkdirSync(path.join(racine, 'data', 'import'), { recursive: true });
+    writeFileSync(path.join(racine, 'data/import/correspondances.yaml'), TABLE);
+    return racine;
+  }
+
+  it('écrit la ligne motif avant type_source_statut, octets du reste inchangés', () => {
+    const racine = jouet();
+    ecrireMotifs(racine, [{ idAmont: 'a', motif: 'ralliement' }]);
+    const apres = lire(racine, 'data/import/correspondances.yaml');
+    assert.equal(apres, TABLE.replace('    nom_tri: Fictif\n    type_source_statut: presse\n  b:', '    nom_tri: Fictif\n    motif: ralliement\n    type_source_statut: presse\n  b:'));
+    assert.equal(apres.replace('    motif: ralliement\n', ''), TABLE);
+  });
+
+  for (const [nom, motifs] of [
+    ['ligne absente', [{ idAmont: 'z', motif: 'retrait' }]],
+    ['ligne qui a déjà un motif', [{ idAmont: 'b', motif: 'ralliement' }]],
+    ['valeur hors liste', [{ idAmont: 'a', motif: 'autre' }]],
+    ['deux motifs pour la même ligne', [{ idAmont: 'a', motif: 'retrait' }, { idAmont: 'a', motif: 'ralliement' }]],
+  ] as const) {
+    it(`refuse (${nom}) et laisse le fichier inchangé`, () => {
+      const racine = jouet();
+      assert.throws(() => ecrireMotifs(racine, motifs as unknown as Parameters<typeof ecrireMotifs>[1]), EcritureRefusee);
+      assert.equal(lire(racine, 'data/import/correspondances.yaml'), TABLE);
+    });
+  }
 });
 
 describe('couverture réalignée sur le périmètre', () => {

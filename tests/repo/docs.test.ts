@@ -1398,6 +1398,40 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     }
   });
 
+  // Quick 261201-f0h : réponse n° 4 tranchée par Erwan le 2026-12-01.
+  it('questions : réponse n° 4 tranchée le 2026-12-01, citation exacte, règle par défaut', () => {
+    const q = sous('Questions à confirmer par Erwan');
+    assert.ok(q.includes('2026-12-01'));
+    assert.ok(q.includes("« Ça ne me va pas. Les décisions de désistement ou d'entrée en campagne devraient provoquer une mise à jour automatique de la base de données du site. »"));
+    assert.ok(q.includes('`retrait`') && q.includes('`non_candidat`'));
+    assert.ok(!q.includes('réservé à Erwan'));
+  });
+
+  it('codes et alertes : plus de ligne motif_a_decider ni date_au_mois, réserves documentées', () => {
+    const s = sous('Codes et alertes');
+    assert.doesNotMatch(s, /^\| `motif_a_decider`/m);
+    assert.doesNotMatch(s, /^\| `date_au_mois`/m);
+    assert.ok(s.includes('réserve : motif'));
+    for (const l of ['réserve : statut non relu', 'réserve : identité par repli']) assert.ok(s.includes(l), l);
+  });
+
+  it('règle des agents de la veille : decider interdit, motifs écrits par l’automate seul', () => {
+    const r = sectionRunbook('Veille des candidatures');
+    const regle = r.slice(r.indexOf('### Règle pour les agents'));
+    assert.match(regle, /ne lance jamais `decider`/);
+    assert.ok(regle.includes('jamais par un agent interactif'));
+    assert.ok(regle.includes('2026-12-01'));
+  });
+
+  it('ADR-065 : amendement du 2026-12-01', () => {
+    const debut = architecture.indexOf('### ADR-065 : ');
+    const fin = architecture.indexOf('\n## ', debut);
+    const adr = architecture.slice(debut, fin < 0 ? undefined : fin);
+    assert.ok(adr.includes('Amendement du 2026-12-01'));
+    assert.doesNotMatch(adr, /[\u2013\u2014]/);
+    assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
+  });
+
   it('REQUIREMENTS : AUTO-01 à AUTO-04 dans le texte et la traçabilité', () => {
     const req = read('.planning/REQUIREMENTS.md');
     for (const i of [1, 2, 3, 4]) {

@@ -1,6 +1,8 @@
 // Règles fixes D-02 (phase 10.3) : pour une nouvelle personne du jeu public, la ligne de data/import/correspondances.yaml
-// (identifiant de fiche, prénom, nom, nom de tri) est dérivée sans texte libre ni agent. Au moindre doute : refus
-// `identite_ambigue`, jamais une ligne devinée. Module pur (seul idsPris lit le disque).
+// (identifiant de fiche, prénom, nom, nom de tri) est dérivée sans texte libre ni agent. Nom malformé ou identifiant
+// déjà pris : refus `identite_ambigue`, jamais une ligne devinée. Découpage prénom et nom ambigu (décision d'Erwan du
+// 2026-12-01, quick 261201-f0h) : règle de repli fixe, nom affiché identique au nom public amont, `repli: true` pour
+// que l'alerte le dise. Module pur (seul idsPris lit le disque).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { lireYamlPlafonne } from '../../../src/lib/content-core/yaml-plafonne.ts';
@@ -22,6 +24,8 @@ export interface Identite {
   prenom: string;
   nom: string;
   nom_tri: string;
+  /** Découpage prénom et nom par la règle de repli (aucun découpage admis, ou plusieurs) : dit dans l'alerte. */
+  repli?: true;
 }
 export type RefusIdentite = { refus: 'identite_ambigue'; raison: string };
 
@@ -79,14 +83,19 @@ export function deriverIdentite(ligne: { id: string; nom: string }, pris: Readon
     if (slug(reste.join(' ')) === ligne.id || slug(sansParticules(reste).join(' ')) === ligne.id) ks.push(k);
   }
   let k: number;
-  if (ks.length === 0) return refus('aucun découpage prénom et nom ne correspond à l’identifiant amont');
-  if (ks.length === 1) k = ks[0] as number;
+  let repli = false;
+  if (ks.length === 0) {
+    // Repli : aucun découpage ne correspond à l'identifiant amont, prénom = premier mot.
+    k = 1;
+    repli = true;
+  } else if (ks.length === 1) k = ks[0] as number;
   else {
-    // Plusieurs découpages : admis seulement s'ils ne diffèrent que par des particules minuscules de tête.
+    // Plusieurs découpages : sans ambiguïté s'ils ne diffèrent que par des particules minuscules de tête ; sinon
+    // repli sur le plus petit découpage admis. Dans les deux cas, prénom = mots avant le plus petit découpage.
     const plus = Math.max(...ks);
     const moins = Math.min(...ks);
     const entre = mots.slice(moins, plus);
-    if (!entre.every(estParticule) || ks.length !== plus - moins + 1) return refus('plusieurs découpages possibles');
+    if (!entre.every(estParticule) || ks.length !== plus - moins + 1) repli = true;
     k = moins;
   }
   const prenom = mots.slice(0, k).join(' ');
@@ -96,7 +105,7 @@ export function deriverIdentite(ligne: { id: string; nom: string }, pris: Readon
   const id = slug(`${prenom} ${nom}`);
   if (!ID_CANDIDAT.test(id) || id.length > ID_MAX) return refus('identifiant de fiche dérivé invalide');
   if (pris.has(id)) return refus('identifiant de fiche déjà pris (homonyme)');
-  return { id, prenom, nom, nom_tri };
+  return repli ? { id, prenom, nom, nom_tri, repli: true } : { id, prenom, nom, nom_tri };
 }
 
 /** Identifiants déjà pris : table de correspondances, ids.lock, fiches existantes. */
@@ -122,13 +131,16 @@ export function idsPris(racine: string): Set<string> {
 
 export type LigneCorrespondanceAuto = {
   idAmont: string;
+  /** Identité dérivée par la règle de repli (réserve `identite_repli` dans l'alerte). */
+  repli?: true;
   entree: { id: string; prenom: string; nom: string; nom_tri: string; motif?: 'non_candidat'; type_source_statut: (typeof TYPES_SOURCE)[number] };
 };
 export type RefusProgramme = { refus: 'programme_signale'; raison: string };
 
 /**
- * Ligne de correspondances d'une personne NOUVELLE. Motif : `non_candidat` seulement si le statut amont est `renonce`.
- * Le motif d'une personne déjà connue n'est jamais produit ici (cas réservé `motif_a_decider`, plan 10.3-08).
+ * Ligne de correspondances d'une personne NOUVELLE. Motif : `non_candidat` seulement si le statut amont est `renonce`
+ * (règle D-02). Le motif d'une personne déjà connue n'est jamais produit ici : l'automate le choisit à part (décision
+ * d'Erwan du 2026-12-01 : classerMotifAvecDeuxAgents dans agent-claude.ts, défaut fixe dans reserves-auto.ts).
  */
 export function ligneCorrespondance(
   ligne: LigneAmont & { liens?: Record<string, string> },
@@ -140,7 +152,7 @@ export function ligneCorrespondance(
   }
   const id = deriverIdentite(ligne, pris);
   if ('refus' in id) return id;
-  const entree: LigneCorrespondanceAuto['entree'] = { ...id, type_source_statut: typeSourceStatut(ligne, regles) };
+  const entree: LigneCorrespondanceAuto['entree'] = { id: id.id, prenom: id.prenom, nom: id.nom, nom_tri: id.nom_tri, type_source_statut: typeSourceStatut(ligne, regles) };
   if (ligne.statut === 'renonce') entree.motif = 'non_candidat';
-  return { idAmont: ligne.id, entree };
+  return id.repli === true ? { idAmont: ligne.id, repli: true, entree } : { idAmont: ligne.id, entree };
 }

@@ -26,11 +26,16 @@ function fauxExecuter(): { executer: Executer; appels: string[][] } {
 }
 
 describe('codes fermés', () => {
-  it('25 arrêts, 4 issues, disjoints', () => {
-    assert.equal(CODES_ARRET.length, 25);
+  it('23 arrêts, 4 issues, disjoints ; motif_a_decider et date_au_mois retirés (décision du 2026-12-01)', () => {
+    assert.equal(CODES_ARRET.length, 23);
+    for (const c of ['motif_a_decider', 'date_au_mois']) {
+      assert.ok(!(CODES_ARRET as readonly string[]).includes(c), c);
+      assert.ok(!Object.hasOwn(LIBELLES, c), c);
+      assert.ok(!estCodeAuto(c), c);
+    }
     assert.equal(CODES_ISSUE.length, 4);
     for (const c of CODES_ISSUE) assert.ok(!(CODES_ARRET as readonly string[]).includes(c));
-    assert.equal(Object.keys(LIBELLES).length, 29);
+    assert.equal(Object.keys(LIBELLES).length, 27);
   });
   it('IN-03 : perimetre_ecriture n\'accuse pas l\'agent ; reprise sans marqueur dite « mode à blanc », pas « gel »', () => {
     assert.doesNotMatch(LIBELLES.perimetre_ecriture, /agent/);
@@ -63,6 +68,31 @@ describe('texte d\'alerte', () => {
   });
   it('un SHA invalide n\'est pas affiché', () => {
     assert.doesNotMatch(texteAlerteAuto(alerte({ sha: 'pas un sha' })), /commit/);
+  });
+  it('réserves : une ligne fermée par réserve valide, avant le rapport, sans nom ni texte libre', () => {
+    const reserves = [
+      { genre: 'motif', fiche: 'essai-fictif', motif: 'retrait', origine: 'defaut' },
+      { genre: 'statut_non_relu', fiche: 'essai-fictif', raison: 'doute_agent' },
+      { genre: 'identite_repli', fiche: 'Essai Fictif' },
+      { genre: 'motif', fiche: 'essai-fictif', motif: 'retrait', origine: 'agents', citation: 'Essai Fictif renonce' },
+    ] as unknown as Alerte['reserves'];
+    const t = texteAlerteAuto(alerte({ reserves }));
+    for (const l of t.split('\n')) assert.ok(PREFIXES_ALERTE.some((p) => l.startsWith(p)), l);
+    const lignes = t.split('\n');
+    assert.deepEqual(lignes.filter((l) => l.startsWith('réserve : ')), ['réserve : motif essai-fictif retrait (défaut)', 'réserve : statut non relu essai-fictif (doute_agent)']);
+    assert.ok(lignes.findIndex((l) => l.startsWith('réserve : ')) < lignes.findIndex((l) => l.startsWith('rapport : ')));
+    assert.doesNotMatch(t, /Essai Fictif/);
+  });
+  it('réserves bornées à 10, puis « réserve : +N »', () => {
+    const reserves = Array.from({ length: 13 }, () => ({ genre: 'identite_repli' as const, fiche: 'essai-fictif' }));
+    const t = texteAlerteAuto(alerte({ reserves }));
+    assert.equal((t.match(/^réserve : identité par repli essai-fictif$/gm) ?? []).length, 10);
+    assert.match(t, /^réserve : \+3$/m);
+  });
+  it('sans réserves : texte identique à celui d\'une alerte sans le champ', () => {
+    const { reserves: _r, ...sans } = alerte({ reserves: [] });
+    assert.equal(texteAlerteAuto(alerte({ reserves: [] })), texteAlerteAuto(sans as Alerte));
+    assert.doesNotMatch(texteAlerteAuto(alerte()), /réserve/);
   });
   it('libellés sans tiret long ni moyen ni mot interdit', () => {
     for (const [c, l] of Object.entries(LIBELLES)) {

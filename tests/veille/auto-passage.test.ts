@@ -18,7 +18,7 @@ import { ETAT_AUTO_VIDE, cheminEtatAuto, ecrireEtatAuto, lireEtatAuto, lireRepor
 import { dossierVerrou } from '../../scripts/lib/veille/etat.ts';
 import { cheminsAuto } from '../../scripts/lib/veille/mode-auto.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
-import { creerMondeAuto, sortieAgent } from '../helpers/monde-auto.ts';
+import { creerMondeAuto, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
 import type { JeuAmont, MondeAuto, OptionsMonde } from '../helpers/monde-auto.ts';
 import { REPO_ROOT } from '../helpers/validate-yaml.ts';
 
@@ -586,7 +586,9 @@ describe('--reprendre fait retraiter le jeu courant (CR-02)', () => {
   });
 
   it('arrêt définitif (doute des agents) puis --reprendre : le jeu est retraité', async () => {
-    const m = avecPersonne({ scenariosClaude: [{ stdout: sortieAgent('insuffisant', '') }, CONFIRME] });
+    // Statut puis constat de programme non concluants : arrêt doute_agent sur le constat (le doute sur le statut seul
+    // n'est plus qu'une réserve depuis le 2026-12-01) ; à la reprise, tout est confirmé.
+    const m = avecPersonne({ scenariosClaude: [{ stdout: sortieAgent('insuffisant', '') }, { stdout: sortieAgent('insuffisant', '') }, CONFIRME] });
     const r1 = await passer(m);
     assert.equal(r1.code, 'doute_agent', JSON.stringify(r1));
     assert.equal((await passer(m)).code, 'rien_a_faire', 'arrêt définitif : jeu traité');
@@ -605,6 +607,38 @@ describe('--reprendre fait retraiter le jeu courant (CR-02)', () => {
     assert.equal(suivi.deployer.length, 1);
     assert.equal(suivi.deployer[0]?.sha, sha, 'le commit en attente est celui qui est mis en ligne');
     assert.equal(lireEtatAuto(m.dossier).empreinteTraitee, m.empreinte);
+  });
+});
+
+describe('désistement sans arrêt (décision d’Erwan du 2026-12-01)', () => {
+  it('passage à blanc puis publié : réserve du motif dans les deux alertes, sans nom ni citation, gardée dans l’état', async () => {
+    const DETAIL = 'Essai Fictif retire sa candidature pour soutenir une autre candidature fictive.';
+    const m = monde({
+      modifierAmont: (j) => {
+        const c = lignePersonneFictive(j);
+        c.statut = 'renonce';
+        c.source = { titre: 'Titre', url: URL_S, date: '2026-11-18' };
+        c.statut_detail = DETAIL;
+      },
+      // Passage à blanc : statut confirmé, motif insuffisant (défaut) ; reprise : de même.
+      scenariosClaude: [CONFIRME, CONFIRME, { stdout: sortieMotif('insuffisant', '') }, CONFIRME, CONFIRME, { stdout: sortieMotif('insuffisant', '') }],
+    });
+    const { deps, suivi } = scripter(m);
+    const r1 = await passer(m, deps);
+    assert.equal(r1.code, 'pret_a_blanc', JSON.stringify(r1));
+    writeFileSync(cheminsAuto(m.home, m.dossier).actif, 'actif\n', { mode: 0o600 });
+    const r2 = await passer(m, deps, { reprendre: true });
+    assert.equal(r2.code, 'publie', JSON.stringify(r2));
+    assert.equal(suivi.deployer.length, 1);
+    const a = alertes(m);
+    assert.equal(a.length, 2);
+    assert.match(a[0] as string, /^code : pret_a_blanc$/m);
+    assert.match(a[1] as string, /^code : publie$/m);
+    for (const t of a) {
+      assert.match(t, /^réserve : motif essai-fictif retrait \(défaut\)$/m);
+      assert.doesNotMatch(t, /Essai Fictif|retire sa candidature|Cette page officielle/);
+    }
+    assert.deepEqual(lireEtatAuto(m.dossier).reserves, [{ genre: 'motif', fiche: 'essai-fictif', motif: 'retrait', origine: 'defaut' }]);
   });
 });
 

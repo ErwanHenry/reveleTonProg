@@ -3,11 +3,12 @@
 
 export const CODES_ISSUE = ['publie', 'pret_a_blanc', 'rien_a_faire', 'deja_en_ligne'] as const;
 
+// `motif_a_decider` et `date_au_mois` retirés le 2026-12-01 (quick 261201-f0h, décision d'Erwan) : un désistement ou
+// une date au mois ne s'arrêtent plus, ils deviennent des réserves (reserves-auto.ts). Un ancien état qui les porte les
+// lit à null (estCodeAuto).
 export const CODES_ARRET = [
   'gel',
   'main_non_deploye',
-  'motif_a_decider',
-  'date_au_mois',
   'garde_volume',
   'conflit_import',
   'identite_ambigue',

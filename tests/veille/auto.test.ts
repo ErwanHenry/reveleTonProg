@@ -12,8 +12,10 @@ import type { Preparation } from '../../scripts/lib/veille/auto.ts';
 import { cheminsLocaux } from '../../scripts/lib/deploiement/config.ts';
 import { CODES_ARRET } from '../../scripts/lib/veille/codes-auto.ts';
 import { ajouterMotif } from '../../scripts/lib/veille/decider.ts';
+import { SCHEMA_MOTIF } from '../../scripts/lib/veille/agent-claude.ts';
+import { lireYamlPlafonne } from '../../src/lib/content-core/yaml-plafonne.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
-import { creerMondeAuto, FICHE_FICTIVE, FICTIF, JETON_AGENT_SENTINELLE, ligneFictive, lignePersonneFictive, sortieAgent } from '../helpers/monde-auto.ts';
+import { creerMondeAuto, FICHE_FICTIVE, FICTIF, JETON_AGENT_SENTINELLE, ligneFictive, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
 import type { JeuAmont, MondeAuto, OptionsMonde } from '../helpers/monde-auto.ts';
 import { REPO_ROOT } from '../helpers/validate-yaml.ts';
 
@@ -59,6 +61,27 @@ const changerStatut = (c: Ligne, statut: string, date: string, url = URL_S): voi
   c.source = { titre: 'Titre', url, date };
 };
 
+/** Dernier statut (dans l'ordre du fichier) de la fiche écrite dans le worktree dédié. */
+const dernierStatut = (m: MondeAuto, id: string): Record<string, unknown> => {
+  const f = lireYamlPlafonne(readFileSync(path.join(m.worktree, 'src/content/candidats', `${id}.yaml`), 'utf8'), `${id}.yaml`) as { statuts: Record<string, unknown>[] };
+  return f.statuts[f.statuts.length - 1] ?? {};
+};
+const relecturesStatut = (racine: string, id: string): number => (readFileSync(path.join(racine, 'relecture/journal.jsonl'), 'utf8').match(new RegExp(`"cible":"statut:${id}"`, 'g')) ?? []).length;
+const ligneTable = (m: MondeAuto, cle: string): string => {
+  const t = readFileSync(path.join(m.worktree, 'data/import/correspondances.yaml'), 'utf8');
+  return new RegExp(`\\n {2}${cle}:\\n((?: {4}.*\\n)+)`).exec(t)?.[1] ?? '';
+};
+// Désistement de la personne fictive : texte amont `statut_detail` fictif, citation des agents tirée de ce texte.
+const DETAIL = 'Essai Fictif retire sa candidature pour soutenir une autre candidature fictive.';
+const CIT_DETAIL = 'retire sa candidature pour soutenir une autre candidature fictive';
+const URL_D = 'https://exemple.test/desistement';
+const desistement = (j: JeuAmont): void => {
+  const c = fictive(j);
+  changerStatut(c, 'renonce', '2026-11-18', URL_D);
+  c.statut_detail = DETAIL;
+};
+const motif = (m: 'retrait' | 'elimine_primaire' | 'ralliement' | 'non_candidat' | 'insuffisant', citation = CIT_DETAIL): { stdout: string } => ({ stdout: sortieMotif(m, citation) });
+
 const mondes: MondeAuto[] = [];
 function monde(o: OptionsMonde = {}): MondeAuto {
   const m = creerMondeAuto({ textes: TEXTES, scenariosClaude: [CONFIRME], ...o });
@@ -94,20 +117,6 @@ describe('préparation : arrêts avant tout calcul coûteux', () => {
     assert.equal(r.code, 'rien_a_faire');
     assert.equal(m.fauxClaude.journal().length, 0);
     assert.ok(!existsSync(path.join(m.dossier, 'rapports-auto')));
-  });
-
-  it('désistement d’une personne connue sans motif : motif_a_decider, fiche citée', async () => {
-    const m = monde({ modifierAmont: (j) => changerStatut(fictive(j), 'renonce', '2026-11-18') });
-    const r = await arret(m);
-    assert.equal(r.code, 'motif_a_decider');
-    assert.deepEqual('fiches' in r ? r.fiches : [], [FICHE_FICTIVE]);
-    assert.equal(m.fauxClaude.journal().length, 0);
-  });
-
-  it('statut amont daté au mois : date_au_mois', async () => {
-    const m = monde({ modifierAmont: (j) => changerStatut(fictive(j), 'primaire', '2027-01') });
-    const r = await arret(m);
-    assert.equal(r.code, 'date_au_mois');
   });
 
   it(`plus de ${MAX_PERSONNES} personnes : volume_anormal`, async () => {
@@ -234,37 +243,46 @@ describe('préparation : identités, sources et vérification par deux agents', 
     });
   }
 
+  // Décision d'Erwan du 2026-12-01 : un statut non confirmé n'arrête plus rien. Il est importé en brouillon, jamais
+  // marqué relu, et dit par une réserve ; le constat de programme (deux agents) reste exigé pour écrire les cases.
   const doutes: [string, { stdout: string; code?: number }[]][] = [
-    ['insuffisant', [{ stdout: sortieAgent('insuffisant', '') }]],
-    ['désaccord', [CONFIRME, { stdout: sortieAgent('infirme', PHRASE) }]],
-    ['infirmé par les deux', [{ stdout: sortieAgent('infirme', PHRASE) }]],
-    ['citation absente du texte', [{ stdout: sortieAgent('confirme', 'une phrase qui ne figure nulle part dans le texte récupéré') }]],
-    ['sortie invalide', [{ stdout: 'pas du JSON' }]],
-    ['échec du processus', [{ stdout: '', code: 1 }]],
+    ['insuffisant', [{ stdout: sortieAgent('insuffisant', '') }, CONFIRME, CONFIRME]],
+    ['désaccord', [CONFIRME, { stdout: sortieAgent('infirme', PHRASE) }, CONFIRME, CONFIRME]],
+    ['infirmé par les deux', [{ stdout: sortieAgent('infirme', PHRASE) }, { stdout: sortieAgent('infirme', PHRASE) }, CONFIRME, CONFIRME]],
+    ['citation absente du texte', [{ stdout: sortieAgent('confirme', 'une phrase qui ne figure nulle part dans le texte récupéré') }, CONFIRME, CONFIRME]],
+    ['sortie invalide', [{ stdout: 'pas du JSON' }, CONFIRME, CONFIRME]],
+    ['échec du processus', [{ stdout: '', code: 1 }, CONFIRME, CONFIRME]],
   ];
   for (const [nom, scenarios] of doutes) {
-    it(`agents : ${nom} : doute_agent, fiche citée, rien d’écrit`, async () => {
+    it(`agents : statut ${nom} : pret, statut en brouillon, réserve doute_agent, cases écrites et relues`, async () => {
       const m = monde({ modifierAmont: nouvelle(), scenariosClaude: scenarios });
-      const r = await arret(m);
-      assert.equal(r.code, 'doute_agent');
-      assert.deepEqual('fiches' in r ? r.fiches : [], ['jeanne-duval']);
-      assert.ok(!nomsAppels(m).some((l) => l.includes('import-datagouv.ts --file')), 'aucun import réel');
+      const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+      assert.equal(r.code, 'pret', JSON.stringify(r));
+      if (r.code !== 'pret') return;
+      assert.deepEqual(r.reserves, [{ genre: 'statut_non_relu', fiche: 'jeanne-duval', raison: 'doute_agent' }]);
+      assert.equal(dernierStatut(m, 'jeanne-duval').statut_relecture, 'brouillon');
+      const journal = readFileSync(path.join(m.worktree, 'relecture/journal.jsonl'), 'utf8');
+      assert.doesNotMatch(journal, /"cible":"statut:jeanne-duval"/);
+      assert.equal((journal.match(/"cible":"case:[a-z-]+\/jeanne-duval"/g) ?? []).length, 3, 'cases relues');
+      assert.match(readFileSync(r.rapport, 'utf8'), /## Réserves \(sans arrêt\)\n\n- statut non relu jeanne-duval \(doute_agent\)/);
     });
   }
 
-  it('WR-04 : nom de famille absent du texte de la source : doute_agent, aucun agent appelé', async () => {
+  it('WR-04 : nom de famille absent du texte de la source : aucun agent pour le statut, pret avec réserve', async () => {
     const sansNom: TexteSource = { ok: true, url: URL_S, texte: `Titre de la page. ${PHRASE} Fin du texte.`, tronque: false };
     const m = monde({ modifierAmont: nouvelle(), textes: { ...TEXTES, [URL_S]: sansNom } });
-    const r = await arret(m);
-    assert.equal(r.code, 'doute_agent');
-    assert.equal(m.fauxClaude.journal().length, 0);
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    assert.deepEqual(r.code === 'pret' ? r.reserves : null, [{ genre: 'statut_non_relu', fiche: 'jeanne-duval', raison: 'doute_agent' }]);
+    assert.equal(m.fauxClaude.journal().length, 2, 'deux agents pour le constat de programme seulement');
   });
 
-  it('WR-04 : date de la page renvoyée par un agent différente de la date du statut : doute_agent', async () => {
+  it('WR-04 : date de la page renvoyée par un agent différente de la date du statut : pret avec réserve', async () => {
     const m = monde({ modifierAmont: nouvelle(), scenariosClaude: [CONFIRME, { stdout: sortieAgent('confirme', PHRASE, 0.01, '2026-11-01') }] });
-    const r = await arret(m);
-    assert.equal(r.code, 'doute_agent');
-    assert.deepEqual('fiches' in r ? r.fiches : [], ['jeanne-duval']);
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    assert.deepEqual(r.code === 'pret' ? r.reserves : null, [{ genre: 'statut_non_relu', fiche: 'jeanne-duval', raison: 'doute_agent' }]);
+    assert.deepEqual(r.code === 'pret' ? r.fiches : null, ['jeanne-duval']);
   });
 
   it('WR-04 : une page qui referme le bloc non fiable est neutralisée dans le prompt', async () => {
@@ -287,6 +305,95 @@ describe('préparation : identités, sources et vérification par deux agents', 
       assert.ok(!e.includes(JETON_AGENT_SENTINELLE));
     }
     assert.ok(m.fauxClaude.journal().every((a) => a.jetonAttendu), 'le jeton passe par l’environnement du seul processus claude');
+  });
+});
+
+describe('désistements et entrées sans arrêt (décision d’Erwan du 2026-12-01)', () => {
+  it('désistement, accord des deux agents sur ralliement : pret, motif écrit, statut relu, réserve agents', async () => {
+    const m = monde({ modifierAmont: desistement, scenariosClaude: [CONFIRME, CONFIRME, motif('ralliement')] });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.deepEqual(r.reserves, [{ genre: 'motif', fiche: FICHE_FICTIVE, motif: 'ralliement', origine: 'agents' }]);
+    assert.match(ligneTable(m, FICTIF), /^ {4}motif: ralliement\n {4}type_source_statut: presse\n$/m);
+    const s = dernierStatut(m, FICHE_FICTIVE);
+    assert.deepEqual([s.code, s.motif, s.statut_relecture], ['renonce', 'ralliement', 'relu']);
+    assert.equal(relecturesStatut(m.worktree, FICHE_FICTIVE), relecturesStatut(m.depot, FICHE_FICTIVE) + 1);
+    const appels = m.fauxClaude.journal();
+    assert.equal(appels.length, 4, 'deux agents pour le statut, deux pour le motif');
+    for (const a of appels.slice(2)) assert.equal(a.args[a.args.indexOf('--json-schema') + 1], JSON.stringify(SCHEMA_MOTIF));
+    const e = m.fauxClaude.entrees()[2] ?? '';
+    assert.ok(e.indexOf(DETAIL) > e.indexOf('<donnees_non_fiables>') && e.indexOf(DETAIL) < e.indexOf('</donnees_non_fiables>'), 'statut_detail dans le bloc non fiable');
+    for (const x of m.fauxClaude.entrees().slice(0, 2)) assert.ok(!x.includes(DETAIL), 'statut_detail absent du prompt du statut');
+    // Le texte amont n'entre jamais dans le contenu du site.
+    assert.ok(!git(m.worktree, ['show', '--format=', 'HEAD', '--', 'src/content']).includes(DETAIL));
+    assert.match(readFileSync(r.rapport, 'utf8'), /- motif essai-fictif ralliement \(agents\)/);
+    assert.doesNotMatch(m.journal.join('\n'), /Essai Fictif|retire sa candidature/);
+  });
+
+  const defauts: [string, { stdout: string; code?: number }[]][] = [
+    ['désaccord (retrait puis ralliement)', [CONFIRME, CONFIRME, motif('retrait', PHRASE), motif('ralliement')]],
+    ['insuffisant', [CONFIRME, CONFIRME, motif('insuffisant')]],
+    ['citation absente', [CONFIRME, CONFIRME, motif('ralliement', 'une phrase inventée qui ne figure dans aucun texte fourni')]],
+    ['sortie invalide', [CONFIRME, CONFIRME, { stdout: 'pas du JSON' }]],
+    ['non_candidat d’accord mais incohérent avec le statut relu declare', [CONFIRME, CONFIRME, motif('non_candidat')]],
+  ];
+  for (const [nom, scenarios] of defauts) {
+    it(`désistement, motif des agents ${nom} : pret, défaut retrait`, async () => {
+      const m = monde({ modifierAmont: desistement, scenariosClaude: scenarios });
+      const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+      assert.equal(r.code, 'pret', JSON.stringify(r));
+      if (r.code !== 'pret') return;
+      assert.deepEqual(r.reserves, [{ genre: 'motif', fiche: FICHE_FICTIVE, motif: 'retrait', origine: 'defaut' }]);
+      assert.match(ligneTable(m, FICTIF), /^ {4}motif: retrait$/m);
+      assert.equal(dernierStatut(m, FICHE_FICTIVE).motif, 'retrait');
+    });
+  }
+
+  it('personne nouvelle qui renonce sans avoir été déclarée : non_candidat (D-02), aucun agent pour le motif', async () => {
+    const m = monde({ modifierAmont: nouvelle({ statut: 'renonce' }) });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.deepEqual(r.reserves, [{ genre: 'motif', fiche: 'jeanne-duval', motif: 'non_candidat', origine: 'defaut' }]);
+    assert.match(ligneTable(m, 'duval'), /^ {4}motif: non_candidat$/m);
+    assert.equal(m.fauxClaude.journal().length, 2, 'deux agents pour le statut, aucun pour le motif');
+    assert.ok(m.fauxClaude.journal().every((a) => !a.args.includes(JSON.stringify(SCHEMA_MOTIF))));
+  });
+
+  it('désistement non confirmé par les agents : pret, statut en brouillon, réserves doute_agent et motif', async () => {
+    const m = monde({ modifierAmont: desistement, scenariosClaude: [{ stdout: sortieAgent('insuffisant', '') }, motif('ralliement')] });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.deepEqual(r.reserves, [
+      { genre: 'statut_non_relu', fiche: FICHE_FICTIVE, raison: 'doute_agent' },
+      { genre: 'motif', fiche: FICHE_FICTIVE, motif: 'ralliement', origine: 'agents' },
+    ]);
+    const s = dernierStatut(m, FICHE_FICTIVE);
+    assert.deepEqual([s.code, s.statut_relecture], ['renonce', 'brouillon']);
+    assert.equal(relecturesStatut(m.worktree, FICHE_FICTIVE), relecturesStatut(m.depot, FICHE_FICTIVE), 'aucune relecture du statut ajoutée');
+    assert.ok(nomsAppels(m).some((l) => l.includes('scripts/validate.ts') && l.includes('production')), 'validation de production lancée (et verte : pret)');
+  });
+
+  it('statut amont daté au mois : pret, aucun agent, statut en brouillon, réserve date_au_mois', async () => {
+    const m = monde({ modifierAmont: (j) => changerStatut(fictive(j), 'primaire', '2026-11') });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.deepEqual(r.reserves, [{ genre: 'statut_non_relu', fiche: FICHE_FICTIVE, raison: 'date_au_mois' }]);
+    assert.equal(m.fauxClaude.journal().length, 0);
+    const s = dernierStatut(m, FICHE_FICTIVE);
+    assert.deepEqual([s.code, s.date, s.statut_relecture], ['primaire', '2026-11', 'brouillon']);
+  });
+
+  it('identité par repli (aucun découpage ne correspond à la clé amont) : pret, nom affiché inchangé, réserve', async () => {
+    const m = monde({ modifierAmont: nouvelle({ id: 'essai-repli' }) });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.deepEqual(r.reserves, [{ genre: 'identite_repli', fiche: 'jeanne-duval' }]);
+    assert.match(ligneTable(m, 'essai-repli'), /^ {4}id: jeanne-duval\n {4}prenom: Jeanne\n {4}nom: Duval\n/);
   });
 });
 
@@ -491,9 +598,13 @@ describe('préparation : écriture, garde de périmètre, commit et ci:local', (
   });
 
   it('tous les codes d’arrêt renvoyés appartiennent à la liste fermée', () => {
-    for (const c of ['motif_a_decider', 'date_au_mois', 'garde_volume', 'conflit_import', 'identite_ambigue', 'programme_signale', 'volume_anormal', 'doute_agent', 'source_inaccessible', 'controle_rouge', 'perimetre_ecriture', 'ci_rouge', 'verrou_pris', 'hors_ligne', 'main_non_deploye']) {
+    for (const c of ['garde_volume', 'conflit_import', 'identite_ambigue', 'programme_signale', 'volume_anormal', 'doute_agent', 'source_inaccessible', 'controle_rouge', 'perimetre_ecriture', 'ci_rouge', 'verrou_pris', 'hors_ligne', 'main_non_deploye']) {
       assert.ok((CODES_ARRET as readonly string[]).includes(c), c);
     }
+    // Décision d'Erwan du 2026-12-01 : ces deux codes ne sont plus jamais émis.
+    for (const c of ['motif_a_decider', 'date_au_mois']) assert.ok(!(CODES_ARRET as readonly string[]).includes(c), c);
+    const src = readFileSync(path.join(REPO_ROOT, 'scripts', 'lib', 'veille', 'auto.ts'), 'utf8');
+    assert.ok(!src.includes("'motif_a_decider'") && !src.includes("'date_au_mois'"));
   });
 });
 

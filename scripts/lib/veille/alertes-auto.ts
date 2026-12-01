@@ -1,11 +1,13 @@
 // Mise à jour autonome des statuts (phase 10.3) : textes d'alerte fermés, envoi, boîte d'envoi.
 //
 // Une alerte ne contient que : un libellé fixe par code, des comptes, un SHA court, des identifiants de fiche
-// (ID_CANDIDAT) et un chemin de rapport en ~/. Jamais un nom complet, jamais un texte produit par un agent.
+// (ID_CANDIDAT), des lignes `réserve : ` à vocabulaire fermé (ligneReserve, quick 261201-f0h) et un chemin de rapport
+// en ~/. Jamais un nom complet, jamais un texte produit par un agent.
 import { SERVICES, lireSecret, masquer, notifierMac, envoyerTelegram } from './alertes.ts';
 import type { Executer, Fetch } from './alertes.ts';
 import type { CodeAuto } from './codes-auto.ts';
 import { ID_CANDIDAT } from './identite.ts';
+import { ligneReserve, lireReserves, type ReserveAuto } from './reserves-auto.ts';
 
 export const TITRE_AUTO = 'Mise à jour autonome des statuts';
 
@@ -16,8 +18,6 @@ export const LIBELLES: Record<CodeAuto, string> = {
   deja_en_ligne: 'le commit poussé a déjà été mis en ligne par un autre déploiement',
   gel: "gel en cours : passage à blanc seulement, rien n'est publié",
   main_non_deploye: "le dernier commit de main n'est pas encore en ligne : l'automate attend",
-  motif_a_decider: "désistement d'une personne connue sans motif : décision d'Erwan (npm run veille -- decider)",
-  date_au_mois: 'une date de la source est donnée au mois seulement : décision humaine requise',
   garde_volume: 'le nombre de changements dépasse le plafond de sécurité : relecture humaine requise',
   conflit_import: "conflit entre l'import et une décision existante : relecture humaine requise",
   identite_ambigue: "identité d'une personne ambiguë : relecture humaine requise",
@@ -49,11 +49,14 @@ export interface Alerte {
   rapport: string | null;
   fiches: string[];
   home: string;
+  /** Choix faits sans Erwan (motif, statut non relu, identité par repli) : non bloquants, toujours dits. */
+  reserves?: ReserveAuto[];
 }
 
-export const PREFIXES_ALERTE = ['Mise à jour autonome : ', 'code : ', 'mode : ', 'comptes : ', 'commit : ', 'fiches : ', 'rapport : '] as const;
+export const PREFIXES_ALERTE = ['Mise à jour autonome : ', 'code : ', 'mode : ', 'comptes : ', 'commit : ', 'fiches : ', 'rapport : ', 'réserve : '] as const;
 
 const FICHES_MAX = 10;
+const RESERVES_ALERTE_MAX = 10;
 
 function cheminHome(chemin: string, home: string): string {
   const h = home.replace(/\/+$/, '');
@@ -69,6 +72,10 @@ export function texteAlerteAuto(a: Alerte): string {
     const reste = fiches.length - FICHES_MAX;
     lignes.push(`${PREFIXES_ALERTE[5]}${fiches.slice(0, FICHES_MAX).join(', ')}${reste > 0 ? ` (+${reste})` : ''}`);
   }
+  // Relecture stricte (lireReserves) : fiche conforme à ID_CANDIDAT, valeurs fermées, texte produit par ligneReserve seul.
+  const reserves = lireReserves(a.reserves ?? []);
+  for (const r of reserves.slice(0, RESERVES_ALERTE_MAX)) lignes.push(`${PREFIXES_ALERTE[7]}${ligneReserve(r)}`);
+  if (reserves.length > RESERVES_ALERTE_MAX) lignes.push(`${PREFIXES_ALERTE[7]}+${reserves.length - RESERVES_ALERTE_MAX}`);
   if (a.rapport !== null && a.rapport !== '') lignes.push(`${PREFIXES_ALERTE[6]}${cheminHome(a.rapport, a.home)}`);
   return lignes.join('\n');
 }

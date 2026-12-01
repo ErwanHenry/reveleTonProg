@@ -292,7 +292,7 @@ Un statut qui change s'ajoute à la fin de `statuts[]` (historique en ajout seul
 
 ### Import de décembre (10 au 13 décembre 2026)
 
-À suivre à la lettre, dans l'ordre. Règles décidées par Erwan le 2026-11-13 (réponse « Tout par défaut » à sept questions) ; elles sont reprises ici telles quelles. **Aucun agent interactif n'écrit une entrée sur une personne** : prénom, nom, nom de tri, type de source, motif de renoncement, case de couverture sont décidés par Erwan, ou, depuis D-02 (2026-11-26) et la délégation du 2026-11-24, écrits par l'automate de mise à jour autonome des statuts selon des règles fixes et relus par l'agent d'IA Claude (D-03), avec une alerte à Erwan qui peut corriger après coup. Un motif de renoncement d'une personne déjà connue reste une décision d'Erwan.
+À suivre à la lettre, dans l'ordre. Règles décidées par Erwan le 2026-11-13 (réponse « Tout par défaut » à sept questions) ; elles sont reprises ici telles quelles. **Aucun agent interactif n'écrit une entrée sur une personne** : prénom, nom, nom de tri, type de source, motif de renoncement, case de couverture sont décidés par Erwan, ou, depuis D-02 (2026-11-26) et la délégation du 2026-11-24, écrits par l'automate de mise à jour autonome des statuts selon des règles fixes et relus par l'agent d'IA Claude (D-03), avec une alerte à Erwan qui peut corriger après coup. Depuis la décision d'Erwan du 2026-12-01, le motif de renoncement d'une personne déjà connue est écrit par l'automate (motif des deux agents s'ils s'accordent, sinon défaut fixe), avec une alerte ; un agent interactif n'écrit toujours aucun motif.
 
 **Conditions de départ.** Toutes doivent être vraies avant l'étape 1, sinon l'import ne commence pas.
 
@@ -1010,7 +1010,7 @@ Quand l'automate est activé, il fait lui-même ces écritures pour les cas simp
 
 ### Règle pour les agents
 
-Un agent peut lancer `npm run veille`, `etat` et `preparer`, lire les rapports et en résumer les comptes. Il ne lance jamais `decider` (ni par un pseudo-terminal), n'écrit aucune ligne de `correspondances.yaml`, aucun motif, aucune case de couverture, aucun statut relu, et ne pousse la branche d'import que sur demande écrite d'Erwan. Les lignes de `correspondances.yaml` écrites par règles fixes le sont par l'automate, jamais par un agent interactif.
+Un agent peut lancer `npm run veille`, `etat` et `preparer`, lire les rapports et en résumer les comptes. Il ne lance jamais `decider` (ni par un pseudo-terminal), n'écrit aucune ligne de `correspondances.yaml`, aucun motif, aucune case de couverture, aucun statut relu, et ne pousse la branche d'import que sur demande écrite d'Erwan. Les lignes de `correspondances.yaml` écrites par règles fixes le sont par l'automate, jamais par un agent interactif. Depuis le 2026-12-01, les motifs de désistement d'une personne connue sont aussi écrits par l'automate seul (ses deux agents `claude -p` sans outil, ou son défaut fixe), jamais par un agent interactif.
 
 ## Mise à jour autonome des statuts
 
@@ -1019,15 +1019,16 @@ Phase 10.3, demandes d'Erwan du 2026-11-24 et du 2026-11-26 : les quatre gestes 
 ### Ce que fait l'automate
 
 - **D-01** : la mise à jour des statuts de personnes est publiée sans relecture humaine préalable, mais seulement si tous les contrôles passent.
-- **D-02** : l'identité d'une personne est décidée par des règles fixes, jamais par un agent ; un cas ambigu s'arrête avec une alerte.
-- **D-03** : deux agents `claude -p` sans outil relisent chaque écriture ; une citation que le code ne retrouve pas dans la source arrête le passage.
-- Statut : le nom de famille de la fiche doit figurer dans la source, et la date de page renvoyée par un agent, si elle est donnée, doit être le jour du statut du jeu ; sinon `doute_agent`. Le texte des pages entre dans le prompt avec toute borne du bloc de données non fiables neutralisée.
+- **D-02** : l'identité d'une personne est décidée par des règles fixes, jamais par un agent. Nom public malformé ou identifiant déjà pris : arrêt avec alerte. Découpage prénom et nom ambigu : règle de repli (prénom = mots avant le plus petit découpage admis, ou le premier mot), nom affiché identique au nom public, réserve dans l'alerte.
+- **Désistements et entrées sans arrêt (décision d'Erwan du 2026-12-01)** : motif des deux agents s'ils s'accordent sur une valeur fermée avec une citation retrouvée par le code et cohérente avec l'historique, sinon `retrait` si le dernier statut relu est `declare` ou `primaire`, sinon `non_candidat`. Personne nouvelle jamais déclarée qui renonce : `non_candidat` (D-02), sans agent pour le motif. Statut non confirmé par les deux agents, ou daté au mois : importé en `brouillon`, jamais marqué relu, la production garde l'ancien statut relu (avertissement `STATUT_PLUS_RECENT_NON_RELU`) ; le changement n'apparaît sur le site public qu'après la relecture d'Erwan. Le texte amont `statut_detail` n'entre que dans le prompt du motif, dans le bloc de données non fiables, jamais dans `src/content/`.
+- **D-03** : deux agents `claude -p` sans outil relisent chaque écriture ; une citation que le code ne retrouve pas dans la source arrête le passage pour un constat de programme, et devient une réserve pour un statut ou un motif (décision du 2026-12-01).
+- Statut : le nom de famille de la fiche doit figurer dans la source, et la date de page renvoyée par un agent, si elle est donnée, doit être le jour du statut du jeu ; sinon le statut est importé en brouillon, avec une réserve `doute_agent`. Le texte des pages entre dans le prompt avec toute borne du bloc de données non fiables neutralisée.
 - Constat « programme non publié » : c'est un constat d'absence, donc une appréciation de l'agent, doublée d'un second agent, jamais une preuve. Il ne porte que sur les pages lues (site de campagne, site du parti, source du statut), listées dans `urls_consultees` ; chaque page a sa part du texte lu, et la citation exigée (au moins 40 caractères, retrouvée dans une de ces pages) prouve que la page a été lue, pas qu'aucun programme n'existe ailleurs.
 - **D-04** : la clé de déploiement automatique est distincte, restreinte côté serveur par `--auto`, et la publication est retenue du 10 décembre 2026 00:00 au 15 décembre 2026 à 23:59.
 
 Portée exacte de `--auto` côté serveur : production seulement ; l'envoi note son commit dans `.dernier-envoi-production` (hors de la zone d'envoi) ; `activer` n'accepte que ce commit (revue WR-01) ; `retour` n'accepte que la version immédiatement précédente ; `etat` en lecture. La clé peut donc toujours envoyer puis activer un arbre qu'elle fournit : c'est le risque résiduel accepté, détecté par l'alerte de chaque publication.
 
-Un passage (lancé par le lanceur launchd, `lancer` puis `auto`) : verrou ; worktree dédié `~/.cache/rtp/veille/auto` aligné sur `origin/main` ; répétition à blanc de l'import ; cas réservés (motif à décider, date au mois, volume, conflit, identité ambiguë, programme signalé) qui s'arrêtent avec une alerte ; identité par règles fixes ; deux agents sans outil ; écriture des fichiers par gabarits ; garde de périmètre (seuls les fichiers attendus ont changé) ; commit local ; `ci:local` complet ; push en avance rapide sur `main` (sans pull request, parce qu'une fusion change le SHA du reçu) ; `deploy:auto` ; alerte du résultat.
+Un passage (lancé par le lanceur launchd, `lancer` puis `auto`) : verrou ; worktree dédié `~/.cache/rtp/veille/auto` aligné sur `origin/main` ; répétition à blanc de l'import ; gardes qui s'arrêtent avec une alerte (volume, conflit, identité malformée ou homonyme, programme signalé, constat de programme non concluant) ; motifs de désistement, dates au mois et doutes sur un statut passent sans arrêt, en réserves dites dans l'alerte ; identité par règles fixes ; deux agents sans outil ; écriture des fichiers par gabarits ; garde de périmètre (seuls les fichiers attendus ont changé) ; commit local ; `ci:local` complet ; push en avance rapide sur `main` (sans pull request, parce qu'une fusion change le SHA du reçu) ; `deploy:auto` ; alerte du résultat.
 
 Tant que le marqueur `~/.config/rtp/auto-actif` est absent, le passage s'arrête au commit local testé (code `pret_a_blanc`). Un passage à blanc marque le jeu comme traité : après création du marqueur, `npm run veille -- auto --reprendre` republie le jeu déjà vu.
 
@@ -1039,7 +1040,7 @@ Commandes : `npm run veille -- auto [--reprendre] [--sans-alerte] [--sonde-agent
 
 ### Codes et alertes
 
-Une alerte (notification macOS et Telegram) contient un libellé fixe, le code, le mode, des comptes, un SHA court, des identifiants de fiche et le chemin du rapport local. Jamais de nom complet, jamais de texte produit par un agent. Un arrêt transitoire est retenté au passage suivant ; un arrêt définitif marque le jeu comme traité, et seul `--reprendre` (après correction) le fait retraiter. L'état `retenu` (après un échec de mise en ligne) attend un examen puis `--reprendre`.
+Une alerte (notification macOS et Telegram) contient un libellé fixe, le code, le mode, des comptes, un SHA court, des identifiants de fiche, des lignes `réserve :` à vocabulaire fermé et le chemin du rapport local. Jamais de nom complet, jamais de texte produit par un agent. Un arrêt transitoire est retenté au passage suivant ; un arrêt définitif marque le jeu comme traité, et seul `--reprendre` (après correction) le fait retraiter. L'état `retenu` (après un échec de mise en ligne) attend un examen puis `--reprendre`.
 
 | Code | Sens | Ce que fait Erwan |
 |---|---|---|
@@ -1049,15 +1050,13 @@ Une alerte (notification macOS et Telegram) contient un libellé fixe, le code, 
 | `deja_en_ligne` | le commit poussé est déjà en ligne | rien |
 | `gel` | gel ou retenue en cours (transitoire) | rien, attendre la fin du gel |
 | `main_non_deploye` | le dernier commit de `main` n'est pas en ligne (transitoire) | mise en ligne manuelle `deploy:local` d'abord |
-| `motif_a_decider` | désistement d'une personne connue sans motif | `npm run veille -- decider` |
-| `date_au_mois` | date de source donnée au mois seulement | décider la date |
 | `garde_volume` | trop de changements | relire le rapport |
 | `conflit_import` | conflit avec une décision existante | relire, trancher |
-| `identite_ambigue` | identité ambiguë | écrire la ligne de `correspondances.yaml` à la main |
+| `identite_ambigue` | nom public malformé ou identifiant déjà pris (homonyme) | écrire la ligne de `correspondances.yaml` à la main |
 | `volume_anormal` | volume amont anormal | vérifier la source |
 | `programme_signale` | programme signalé par la source | examiner, rien n'est publié |
 | `controle_rouge` | contrôle du dépôt rouge, ou exception | lire le rapport et le journal |
-| `doute_agent` | relecture des agents non concluante | lire le rapport local |
+| `doute_agent` | constat « programme non publié » non concluant ; un doute sur un statut devient une réserve | lire le rapport local |
 | `source_inaccessible` | source inaccessible (transitoire) | rien, nouvel essai |
 | `ci_rouge` | `ci:local` en échec, rien poussé | lire le rapport |
 | `perimetre_ecriture` | une écriture de l'automate sort du périmètre autorisé | lire le diff du commit local |
@@ -1072,6 +1071,18 @@ Une alerte (notification macOS et Telegram) contient un libellé fixe, le code, 
 | `hors_ligne` | réseau indisponible (transitoire) | rien |
 | `desactive` | interrupteur d'arrêt posé (sans alerte) | retirer l'interrupteur pour reprendre |
 | `reprise_a_blanc` | commit déjà poussé, marqueur d'activation absent : mode à blanc, mise en ligne en attente (transitoire) | recréer le marqueur, ou mise en ligne manuelle `deploy:local` |
+
+**Réserves (sans arrêt)** : depuis la décision d'Erwan du 2026-12-01, une entrée ou un désistement n'arrête plus l'automate. Chaque choix fait sans Erwan est dit dans l'alerte par une ligne `réserve :` (au plus 10, puis `réserve : +N`), sans nom ni texte d'agent, et se corrige après coup.
+
+| Ligne d'alerte | Sens | Correction possible par Erwan |
+|---|---|---|
+| `réserve : motif <fiche> <motif> (agents)` | motif retenu parce que les deux agents s'accordent | motif changé à la main dans `correspondances.yaml` et dans le dernier statut de la fiche, par un commit relu |
+| `réserve : motif <fiche> <motif> (défaut)` | motif fixe : `retrait` si le dernier statut relu est `declare` ou `primaire`, `non_candidat` sinon | motif changé à la main dans `correspondances.yaml` et dans le dernier statut de la fiche, par un commit relu |
+| `réserve : statut non relu <fiche> (doute_agent)` | statut non confirmé par les deux agents : importé en brouillon, la production garde l'ancien statut relu | `npm run relecture -- marquer statut <candidat> --relecteur <nom>` après lecture de la source |
+| `réserve : statut non relu <fiche> (date_au_mois)` | date amont au mois seulement : importé en brouillon, jamais marqué relu | date complétée d'abord (règle « Date au mois seulement »), puis `npm run relecture -- marquer statut <candidat> --relecteur <nom>` |
+| `réserve : identité par repli <fiche>` | découpage prénom et nom par la règle de repli, nom affiché identique au nom public | `nom` et `nom_tri` corrigés à la main |
+
+Un jeu marqué traité par un ancien arrêt `motif_a_decider` est retraité par `npm run veille -- auto --reprendre`.
 
 ### Mise en service (session principale, accord d'Erwan)
 
@@ -1122,12 +1133,12 @@ Tant que la ligne `--auto` n'a pas disparu d'`authorized_keys` (étape 3), ne ja
 
 ### Questions à confirmer par Erwan
 
-Sept réponses par défaut sont appliquées, à confirmer :
+Sept réponses par défaut ont été appliquées ; six restent à confirmer, la quatrième est tranchée :
 
 1. Retenue de l'automate du 10 décembre 2026 00:00 au 15 décembre 2026 à 23:59 (autour de l'import de décembre).
 2. Contenu des alertes : comptes, code, SHA court, identifiants de fiche, chemin du rapport.
-3. `aucun_site` et programme signalé : arrêt avec alerte, rien n'est publié.
-4. Désistement sans motif d'une personne connue : réservé à Erwan.
+3. `aucun_site` et programme signalé : arrêt avec alerte, rien n'est publié. Maintenue le 2026-12-01, parce qu'aucune case valide n'existe sans lecture éditoriale du programme ; reste à confirmer.
+4. Désistement sans motif d'une personne connue : tranchée par Erwan le 2026-12-01, « Ça ne me va pas. Les décisions de désistement ou d'entrée en campagne devraient provoquer une mise à jour automatique de la base de données du site. » Règle : motif des deux agents s'ils s'accordent, sinon `retrait` si le dernier statut relu est `declare` ou `primaire`, sinon `non_candidat` ; jamais d'arrêt ; l'alerte dit le motif et son origine.
 5. Deux voies d'authentification de l'agent : jeton `claude setup-token` ou clé d'API.
 6. Moyen de push : clé de déploiement ou jeton fin.
 7. Livré désactivé : marqueur `auto-actif` créé en dernier.

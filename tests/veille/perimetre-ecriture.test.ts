@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ligneRelectureAutorisee, verifierPerimetre } from '../../scripts/lib/veille/perimetre-ecriture.ts';
+import { ajouterMotif, ecartCorrespondancesAutorise } from '../../scripts/lib/veille/decider.ts';
 import type { Executer } from '../../scripts/lib/veille/alertes.ts';
 
 const executer: Executer = (commande, args, options) => {
@@ -197,4 +198,70 @@ describe('verifierPerimetre', () => {
     const r = verifierPerimetre(racine, executer);
     assert.ok(!JSON.stringify(r).includes('SECRETXYZ'));
   });
+});
+
+// Quick 261201-f0h : seule modification admise d'une ligne existante de correspondances.yaml, l'ajout d'un motif fermé
+// dans une ligne sans motif (décision d'Erwan du 2026-12-01). Clés jouets `a`, `b` seulement.
+const TABLE = 'version: 1\ncorrespondances:\n  a:\n    id: a-b\n    prenom: A\n    type_source_statut: presse\n  b:\n    id: c-d\n    motif: retrait\n    type_source_statut: presse\n';
+const NOUVELLE = '  e:\n    id: e-f\n    type_source_statut: presse\n';
+const dansA = (ligne: string): string => TABLE.replace('    prenom: A\n', `    prenom: A\n${ligne}\n`);
+const REFUS: [string, string][] = [
+  ['valeur hors liste', dansA('    motif: autre')],
+  ['deux lignes motif dans la même ligne', dansA('    motif: retrait\n    motif: ralliement')],
+  ['motif inséré dans une ligne qui en a déjà un', TABLE.replace('    id: c-d\n', '    id: c-d\n    motif: ralliement\n')],
+  ['autre ligne insérée dans une ligne existante', dansA('    prenom: X')],
+  ['ligne existante modifiée', TABLE.replace('id: a-b', 'id: z-z')],
+  ['ligne existante supprimée', TABLE.replace('    prenom: A\n', '')],
+  ['motif inséré hors de tout bloc', TABLE.replace('correspondances:\n', '    motif: retrait\ncorrespondances:\n')],
+  ['clé existante ajoutée de nouveau en fin', `${TABLE}  a:\n    id: a-b\n`],
+  ['motif avec espace final', dansA('    motif: retrait ')],
+];
+
+describe('ecartCorrespondancesAutorise', () => {
+  it('admis : inchangé, ajout en fin, motif fermé inséré dans une ligne sans motif', () => {
+    assert.equal(ecartCorrespondancesAutorise(TABLE, TABLE), true);
+    assert.equal(ecartCorrespondancesAutorise(TABLE, `${TABLE}${NOUVELLE}`), true);
+    const motif = ajouterMotif(TABLE, 'a', 'retrait');
+    assert.match(motif, /prenom: A\n {4}motif: retrait\n {4}type_source_statut: presse\n {2}b:/);
+    assert.equal(ecartCorrespondancesAutorise(TABLE, motif), true);
+    assert.equal(ecartCorrespondancesAutorise(TABLE, `${motif}${NOUVELLE}`), true);
+    for (const m of ['retrait', 'elimine_primaire', 'ralliement', 'non_candidat']) assert.equal(ecartCorrespondancesAutorise(TABLE, dansA(`    motif: ${m}`)), true, m);
+  });
+  it('admis : motif en fin de bloc d\'une ligne sans type_source_statut, au milieu ou en fin de fichier', () => {
+    const fin = 'version: 1\ncorrespondances:\n  a:\n    id: a-b\n';
+    assert.equal(ecartCorrespondancesAutorise(fin, ajouterMotif(fin, 'a', 'ralliement')), true);
+    assert.equal(ecartCorrespondancesAutorise(fin, `${ajouterMotif(fin, 'a', 'ralliement')}${NOUVELLE}`), true);
+    const milieu = `${fin}  b:\n    id: c-d\n`;
+    assert.equal(ecartCorrespondancesAutorise(milieu, ajouterMotif(milieu, 'a', 'non_candidat')), true);
+  });
+  for (const [nom, apres] of REFUS) {
+    it(`refus : ${nom}`, () => {
+      assert.equal(ecartCorrespondancesAutorise(TABLE, apres), false);
+    });
+  }
+});
+
+describe('verifierPerimetre : motif inséré dans correspondances.yaml', () => {
+  const poserTable = (): void => {
+    ecrire('data/import/correspondances.yaml', TABLE);
+    indexer('data/import/correspondances.yaml');
+    git('commit', '-q', '-m', 'table jouette');
+  };
+  it('insertion d\'un motif fermé dans `a` : acceptée, avec ou sans nouvelle ligne en fin', () => {
+    poserTable();
+    ecrire('data/import/correspondances.yaml', ajouterMotif(TABLE, 'a', 'ralliement'));
+    indexer('data/import/correspondances.yaml');
+    assert.deepEqual(verifierPerimetre(racine, executer), { ok: true });
+    ecrire('data/import/correspondances.yaml', `${ajouterMotif(TABLE, 'a', 'ralliement')}${NOUVELLE}`);
+    indexer('data/import/correspondances.yaml');
+    assert.deepEqual(verifierPerimetre(racine, executer), { ok: true });
+  });
+  for (const [nom, apres] of REFUS) {
+    it(`refus noté correspondances_existantes : ${nom}`, () => {
+      poserTable();
+      ecrire('data/import/correspondances.yaml', apres);
+      indexer('data/import/correspondances.yaml');
+      assert.ok(raisonsDe().includes('correspondances_existantes'));
+    });
+  }
 });

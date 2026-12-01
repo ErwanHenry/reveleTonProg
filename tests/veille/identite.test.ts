@@ -79,8 +79,28 @@ test('refus : caractère hors lettres', () => {
   refus({ id: 'dupont2', nom: 'Jean Dupont2' });
   refus({ id: 'dupont', nom: 'Jean Dupont\n' });
 });
-test('refus : aucun découpage', () => {
-  refus({ id: 'martin', nom: 'Jean Dupont' });
+test('repli : aucun découpage ne correspond, prénom = premier mot, nom affiché inchangé (décision du 2026-12-01)', () => {
+  assert.deepEqual(deriverIdentite({ id: 'martin', nom: 'Jean Dupont' }, vide), { id: 'jean-dupont', prenom: 'Jean', nom: 'Dupont', nom_tri: 'Dupont', repli: true });
+  const r = deriverIdentite({ id: 'martin', nom: 'Essai Paul Fictif' }, vide);
+  assert.ok(!('refus' in r));
+  assert.equal(`${r.prenom} ${r.nom}`, 'Essai Paul Fictif');
+  assert.equal(r.repli, true);
+});
+test('repli : plusieurs découpages admis, le plus petit retenu', () => {
+  // Un trait d'union isolé disparaît du slug : les découpages 1 (« - Fictif ») et 2 (« Fictif ») donnent tous deux
+  // « fictif », séparés par un mot qui n'est pas une particule : ambigu, repli sur le plus petit.
+  const r = deriverIdentite({ id: 'fictif', nom: 'Essai - Fictif' }, vide);
+  assert.ok(!('refus' in r));
+  assert.deepEqual(r, { id: 'essai-fictif', prenom: 'Essai', nom: '- Fictif', nom_tri: '- Fictif', repli: true });
+});
+test('les cas sans ambiguïté ne portent pas repli', () => {
+  for (const l of [{ id: 'villepin', nom: 'Dominique de Villepin' }, { id: 'dupont', nom: 'Jean Dupont' }, { id: 'villepin', nom: 'Dominique de du Villepin' }]) {
+    const r = deriverIdentite(l, vide);
+    assert.ok(!('refus' in r) && r.repli === undefined, l.nom);
+  }
+});
+test('refus maintenus avec un découpage de repli : homonyme', () => {
+  refus({ id: 'martin', nom: 'Jean Dupont' }, new Set(['jean-dupont']));
 });
 test('particules enchaînées : un seul découpage retenu, particules gardées dans nom', () => {
   const r = deriverIdentite({ id: 'villepin', nom: 'Dominique de du Villepin' }, vide);
@@ -199,8 +219,18 @@ test('ligneCorrespondance : motif non_candidat pour renonce, aucun pour declare'
   assert.equal(d.entree.id, 'jean-dupont');
 });
 
-test('ligneCorrespondance : refus propagés', () => {
+test('ligneCorrespondance : repli propagé hors de entree', () => {
   const r = ligneCorrespondance({ ...base, id: 'martin', statut: 'declare' }, vide, INST);
+  assert.ok(!('refus' in r));
+  assert.equal(r.repli, true);
+  assert.equal(r.entree.id, 'jean-dupont');
+  assert.ok(!('repli' in r.entree));
+  const d = ligneCorrespondance({ ...base, statut: 'declare' }, vide, INST);
+  assert.ok(!('refus' in d) && d.repli === undefined);
+});
+
+test('ligneCorrespondance : refus propagés', () => {
+  const r = ligneCorrespondance({ ...base, id: 'martin', nom: 'Madonna', statut: 'declare' }, vide, INST);
   assert.ok('refus' in r && r.refus === 'identite_ambigue');
   const p = ligneCorrespondance({ ...base, statut: 'declare', liens: { programme: 'https://x.fr/p' } }, vide, INST);
   assert.ok('refus' in p && p.refus === 'programme_signale');

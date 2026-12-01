@@ -6,6 +6,7 @@ import { estCodeAuto } from './codes-auto.ts';
 import type { CodeAuto } from './codes-auto.ts';
 import { ecrirePrive } from './etat.ts';
 import { ID_CANDIDAT } from './identite.ts';
+import { lireReserves, type ReserveAuto } from './reserves-auto.ts';
 
 export interface EtatAuto {
   version: 1;
@@ -25,6 +26,8 @@ export interface EtatAuto {
   fiches: string[];
   comptes: string | null;
   rapport: string | null;
+  /** Réserves du dernier passage préparé (quick 261201-f0h), relues par lireReserves. */
+  reserves: ReserveAuto[];
 }
 
 export const ETAT_AUTO_VIDE: EtatAuto = {
@@ -41,6 +44,7 @@ export const ETAT_AUTO_VIDE: EtatAuto = {
   fiches: [],
   comptes: null,
   rapport: null,
+  reserves: [],
 };
 
 export const cheminEtatAuto = (dossier: string): string => path.join(dossier, 'etat-auto.json');
@@ -76,6 +80,7 @@ export function lireEtatAuto(dossier: string): EtatAuto {
     fiches: Array.isArray(j.fiches) ? j.fiches.filter((f): f is string => typeof f === 'string' && ID_CANDIDAT.test(f)) : [],
     comptes: texte(j.comptes, 200),
     rapport: texte(j.rapport, 500),
+    reserves: lireReserves(j.reserves),
   };
 }
 

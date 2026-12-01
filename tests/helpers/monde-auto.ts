@@ -201,6 +201,11 @@ export function sortieAgent(verdict: 'confirme' | 'infirme' | 'insuffisant', cit
   return JSON.stringify({ type: 'result', is_error: false, total_cost_usd: cout, structured_output: { verdict, citation: verdict === 'insuffisant' ? '' : citation, date_page: datePage } });
 }
 
+/** Sortie JSON de claude pour un motif de désistement (forme `structured_output`, lue par lireSortieMotif). */
+export function sortieMotif(motif: 'retrait' | 'elimine_primaire' | 'ralliement' | 'non_candidat' | 'insuffisant', citation: string, cout = 0.01): string {
+  return JSON.stringify({ type: 'result', is_error: false, total_cost_usd: cout, structured_output: { motif, citation: motif === 'insuffisant' ? '' : citation } });
+}
+
 export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
   const g = gabarit();
   const racine = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'rtp-monde-auto-')));

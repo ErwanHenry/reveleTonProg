@@ -103,6 +103,12 @@ None yet.
 - Jalon spec : lots 1 à 3 avant le 2026-12-15 ; ouverture visée vers le 2026-12-05
 - Base légale du droit de réponse (art. 6 IV ou 1-1 LCEN) et régime d'éditeur à vérifier avec un juriste
 
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261201-f0h | Motif automatique des désistements, aucun arrêt pour une décision d'entrée ou de désistement (décision d'Erwan du 2026-12-01) | 2026-12-01 | 5344d58 | [261201-f0h-motif-automatique-desistements](./quick/261201-f0h-motif-automatique-desistements/) |
+
 ## Deferred Items
 
 Items acknowledged and deferred at v1.0 close on 2026-11-04 (Erwan: « Fix, then close »):
