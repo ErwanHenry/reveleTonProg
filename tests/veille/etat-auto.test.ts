@@ -54,6 +54,21 @@ describe('état de l\'automate', () => {
     assert.deepEqual(lireEtatAuto(d), e);
     assert.ok(!existsSync(path.join(d, 'etat.json')));
   });
+  it('réserves : aller-retour, filtre strict, ancien fichier sans réserves, ancien code retiré lu à null', () => {
+    const d = tmp();
+    const reserves = [
+      { genre: 'motif' as const, fiche: 'essai-fictif', motif: 'retrait' as const, origine: 'defaut' as const },
+      { genre: 'statut_non_relu' as const, fiche: 'essai-fictif', raison: 'date_au_mois' as const },
+    ];
+    ecrireEtatAuto(d, { ...ETAT_AUTO_VIDE, reserves });
+    assert.deepEqual(lireEtatAuto(d).reserves, reserves);
+    writeFileSync(cheminEtatAuto(d), JSON.stringify({ version: 1, reserves: [...reserves, { genre: 'motif', fiche: 'Essai Fictif', motif: 'retrait', origine: 'defaut' }] }));
+    assert.deepEqual(lireEtatAuto(d).reserves, reserves);
+    writeFileSync(cheminEtatAuto(d), JSON.stringify({ version: 1, phase: 'repos', dernierCode: 'motif_a_decider', derniereAlerte: { code: 'motif_a_decider', empreinte: null } }));
+    const e = lireEtatAuto(d);
+    assert.deepEqual(e.reserves, []);
+    assert.equal(e.phase, 'repos');
+  });
   it('lignes sans secret ni chemin de configuration', () => {
     const t = lignesEtatAuto({ ...ETAT_AUTO_VIDE, sha: 'c'.repeat(40), boite: ['a', 'b'] }).join('\n');
     assert.match(t, /cccccccccccc/);

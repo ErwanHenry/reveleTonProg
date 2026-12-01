@@ -64,6 +64,31 @@ describe('texte d\'alerte', () => {
   it('un SHA invalide n\'est pas affiché', () => {
     assert.doesNotMatch(texteAlerteAuto(alerte({ sha: 'pas un sha' })), /commit/);
   });
+  it('réserves : une ligne fermée par réserve valide, avant le rapport, sans nom ni texte libre', () => {
+    const reserves = [
+      { genre: 'motif', fiche: 'essai-fictif', motif: 'retrait', origine: 'defaut' },
+      { genre: 'statut_non_relu', fiche: 'essai-fictif', raison: 'doute_agent' },
+      { genre: 'identite_repli', fiche: 'Essai Fictif' },
+      { genre: 'motif', fiche: 'essai-fictif', motif: 'retrait', origine: 'agents', citation: 'Essai Fictif renonce' },
+    ] as unknown as Alerte['reserves'];
+    const t = texteAlerteAuto(alerte({ reserves }));
+    for (const l of t.split('\n')) assert.ok(PREFIXES_ALERTE.some((p) => l.startsWith(p)), l);
+    const lignes = t.split('\n');
+    assert.deepEqual(lignes.filter((l) => l.startsWith('réserve : ')), ['réserve : motif essai-fictif retrait (défaut)', 'réserve : statut non relu essai-fictif (doute_agent)']);
+    assert.ok(lignes.findIndex((l) => l.startsWith('réserve : ')) < lignes.findIndex((l) => l.startsWith('rapport : ')));
+    assert.doesNotMatch(t, /Essai Fictif/);
+  });
+  it('réserves bornées à 10, puis « réserve : +N »', () => {
+    const reserves = Array.from({ length: 13 }, () => ({ genre: 'identite_repli' as const, fiche: 'essai-fictif' }));
+    const t = texteAlerteAuto(alerte({ reserves }));
+    assert.equal((t.match(/^réserve : identité par repli essai-fictif$/gm) ?? []).length, 10);
+    assert.match(t, /^réserve : \+3$/m);
+  });
+  it('sans réserves : texte identique à celui d\'une alerte sans le champ', () => {
+    const { reserves: _r, ...sans } = alerte({ reserves: [] });
+    assert.equal(texteAlerteAuto(alerte({ reserves: [] })), texteAlerteAuto(sans as Alerte));
+    assert.doesNotMatch(texteAlerteAuto(alerte()), /réserve/);
+  });
   it('libellés sans tiret long ni moyen ni mot interdit', () => {
     for (const [c, l] of Object.entries(LIBELLES)) {
       assert.doesNotMatch(l, /[–—]/, c);
