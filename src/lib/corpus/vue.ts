@@ -336,6 +336,9 @@ export function construireCorpus(brut: Brut, mode: Mode, themesOuverts?: Readonl
       for (const cas of couv.cases) cases.set(cas.candidat, cas);
     }
 
+    // Sortie des thèmes (décision d'Erwan du 2026-12-01, quick 261201-wmq, ADR-066) : une personne hors du périmètre
+    // d'équité du mode (statut retenu, ADR-041, dansPerimetre) n'a aucune cellule, donc aucune mesure sur les pages
+    // thème ni dans les comptes, en preview comme en production. Sa page candidat garde ses mesures (voir pageCandidat).
     const cellules: VueCellule[] = candidats
       .filter((c) => c.perimetre)
       .map((candidat) => {
@@ -387,6 +390,7 @@ export function construireCorpus(brut: Brut, mode: Mode, themesOuverts?: Readonl
         if (cellule !== undefined) sections.push({ theme: vue, cellule });
         continue;
       }
+      // Hors périmètre (plan 04-06, gardé par ADR-066) : la page présente ses mesures visibles du mode, hors des thèmes.
       const siennes = mesures.filter((m) => m.mesure.theme === vue.theme.id && m.mesure.candidat === id);
       if (siennes.length === 0) continue;
       const premiere = siennes[0];

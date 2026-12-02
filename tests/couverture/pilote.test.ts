@@ -384,20 +384,34 @@ describe('PILOTE_SIGLE_ENFANT (avertissement)', () => {
 });
 
 describe('avertissements de périmètre et de mesure', () => {
-  it('PILOTE_HORS_PERIMETRE : une case pour un candidat hors périmètre', () => {
+  // Sortie des thèmes (quick 261201-wmq, ADR-066) : la case ou la mesure d'une personne hors du périmètre d'équité
+  // n'est ni exigée ni signalée. Ses fichiers restent soumis aux contrôles de contenu.
+  const CODES_PERIMETRE = ['PILOTE_HORS_PERIMETRE', 'PILOTE_CASE_MANQUANTE', 'PILOTE_INCOHERENCE', 'PILOTE_ECART_MESURE'];
+  const cite = (ps: Probleme[], id: string): Probleme[] => ps.filter((p) => CODES_PERIMETRE.includes(p.code) && p.message.includes(id));
+  it('sortie des thèmes : une case pour une personne hors périmètre n’est pas signalée', () => {
     const entries = copie();
     (trouve(entries, 'candidats', 'jean-imaginaire').data.statuts as Record<string, unknown>[])[0]!.code = 'pressenti';
-    const ps = avec(verifierPilote(entries, couverture()), 'PILOTE_HORS_PERIMETRE');
-    assert.equal(ps.length, 1);
-    assert.equal(ps[0]!.severite, 'avertissement');
-    assert.match(ps[0]!.message, /jean-imaginaire/);
+    assert.deepEqual(cite(verifierPilote(entries, couverture()), 'jean-imaginaire'), []);
   });
-  it('PILOTE_HORS_PERIMETRE : une mesure pour un candidat hors périmètre', () => {
+  it('sortie des thèmes : une personne avec mesures qui renonce, ni ses mesures ni sa case ne sont signalées', () => {
     const entries = copie();
     const statuts = trouve(entries, 'candidats', 'marie-fictive').data.statuts as Record<string, unknown>[];
     statuts[statuts.length - 1]!.code = 'renonce';
-    const ps = avec(verifierPilote(entries, couverture()), 'PILOTE_HORS_PERIMETRE');
-    assert.ok(ps.some((p) => /marie-fictive/.test(p.message)));
+    assert.deepEqual(cite(verifierPilote(entries, couverture()), 'marie-fictive'), []);
+    // L'écart de niveau d'une personne sortie n'est plus signalé.
+    assert.deepEqual(cite(verifierPilote(entries, couverture({ niveaux: { 'marie-fictive': 'aucun' } })), 'marie-fictive'), []);
+    // Ses fichiers restent contrôlés : un sigle dans son texte enfant est toujours signalé.
+    enfantDe(entries, 'Marie Fictive veut baisser la TVA.');
+    assert.equal(avec(verifierPilote(entries, couverture()), 'PILOTE_SIGLE_ENFANT').length, 1);
+  });
+  it('sortie des thèmes : verifierPilote ne produit plus jamais PILOTE_HORS_PERIMETRE', () => {
+    const entries = copie();
+    (trouve(entries, 'candidats', 'jean-imaginaire').data.statuts as Record<string, unknown>[])[0]!.code = 'pressenti';
+    const statuts = trouve(entries, 'candidats', 'marie-fictive').data.statuts as Record<string, unknown>[];
+    statuts[statuts.length - 1]!.code = 'renonce';
+    for (const c of [couverture(), couverture({ livres: [] }), couverture({ niveaux: { 'marie-fictive': 'aucun', 'jean-imaginaire': 'fort' } })]) {
+      assert.deepEqual(avec(verifierPilote(entries, c), 'PILOTE_HORS_PERIMETRE'), []);
+    }
   });
   it('PILOTE_ECART_MESURE : niveau « aucun » mais case « mesures »', () => {
     const ps = avec(verifierPilote(copie(), couverture({ niveaux: { 'marie-fictive': 'aucun' } })), 'PILOTE_ECART_MESURE');

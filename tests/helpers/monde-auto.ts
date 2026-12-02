@@ -76,6 +76,8 @@ export interface MondeAuto {
   shaOrigine(): string;
   /** Ajoute un commit sur l'origine (via `depot`, remis ensuite sur son état d'avant) et renvoie son sha. */
   commitOrigine(fichier: string, contenu: string, message: string): string;
+  /** Comme commitOrigine, avec plusieurs fichiers (chemins relatifs) dans un seul commit. */
+  commitOrigineFichiers(fichiers: Record<string, string>, message: string): string;
   /** Empreinte (sha256) du jeu amont gardé par la veille, et chemin de ses octets. */
   empreinte: string;
   amont: string;
@@ -127,6 +129,54 @@ export const lignePersonneFictive = (jeu: JeuAmont): Record<string, unknown> => 
   if (l === undefined) throw new Error('ligne fictive absente du jeu simulé');
   return l;
 };
+
+// Quick 261201-wmq : une mesure publiée de la personne fictive (thème santé), pour la sortie des thèmes (ADR-066).
+export const MESURE_FICTIVE = 'src/content/mesures/essai-fictif/guichet-unique.yaml';
+export const SOURCE_FICTIVE = 'src/content/sources/essai-fictif-programme.yaml';
+export const ARCHIVE_FICTIVE = 'archives/essai-fictif-programme/c3107ed7287b.txt';
+export const CASES_SANTE = 'src/content/couverture/sante.yaml';
+const FIXTURE_M1 = path.join(REPO_ROOT, 'tests', 'fixtures', 'corpus-m1');
+
+/**
+ * Ajoute à l'origine du monde simulé (jamais au dépôt réel), en un seul commit : une source et son archive copiées de la
+ * fixture M1, une mesure publiée d'essai-fictif sur le thème santé, et sa case santé passée à `mesures`.
+ */
+export function ajouterMesurePublieeFictive(m: MondeAuto): void {
+  const urlFictive = 'https://exemple.test/essai-fictif/programme';
+  const source = readFileSync(path.join(FIXTURE_M1, 'src/content/sources/programme-commun-fictif.yaml'), 'utf8')
+    .replace('id: programme-commun-fictif', 'id: essai-fictif-programme')
+    .replace('auteur: coalition', 'auteur: candidat')
+    .replace('candidats:\n  - elise-erard\n  - jean-imaginaire\n', `candidats:\n  - ${FICHE_FICTIVE}\n`)
+    .replace(/^titre: .*$/m, "titre: Programme fictif d'Essai Fictif")
+    .replace(/^url: .*$/m, `url: ${urlFictive}`)
+    .replace(/^ {2}extrait: .*$/m, `  extrait: ${ARCHIVE_FICTIVE}`)
+    .replace(/^ {2}wayback_url: .*$/m, `  wayback_url: https://web.archive.org/web/20261024100000/${urlFictive}`);
+  const archive = readFileSync(path.join(FIXTURE_M1, 'archives/programme-commun-fictif/c3107ed7287b.txt'), 'utf8');
+  const theme = readFileSync(path.join(m.depot, 'src/content/themes/sante.yaml'), 'utf8');
+  const sousTheme = /^sous_themes:\n {2}- id: ([a-z0-9-]+)$/m.exec(theme)?.[1];
+  if (sousTheme === undefined) throw new Error('sous-thème de santé introuvable');
+  const mesure = readFileSync(path.join(FIXTURE_M1, 'src/content/mesures/elise-erard/guichet-unique.yaml'), 'utf8')
+    .replace('id: elise-erard/guichet-unique', `id: ${FICHE_FICTIVE}/guichet-unique`)
+    .replace('candidat: elise-erard', `candidat: ${FICHE_FICTIVE}`)
+    .replace('theme: logement', 'theme: sante')
+    .replace(/^sous_theme: .*$/m, `sous_theme: ${sousTheme}`)
+    .replace('source: programme-commun-fictif', 'source: essai-fictif-programme')
+    .replace("Dans le programme commun fictif qu'elle présente avec Jean Imaginaire, ", 'Dans son programme fictif, ')
+    .replaceAll('Élise Érard', 'Essai Fictif')
+    .replace('statut_relecture: brouillon', "statut_relecture: publie\nrelecteur: l'agent d'IA Claude\ndate_relecture: 2026-11-10");
+  const cases = readFileSync(path.join(m.depot, CASES_SANTE), 'utf8');
+  const bloc = new RegExp(`^ {2}- candidat: ${FICHE_FICTIVE}\n {4}etat: programme_non_publie\n`, 'm');
+  if (!bloc.test(cases)) throw new Error('case santé de la personne fictive inattendue');
+  m.commitOrigineFichiers(
+    {
+      [SOURCE_FICTIVE]: source,
+      [ARCHIVE_FICTIVE]: archive,
+      [MESURE_FICTIVE]: mesure,
+      [CASES_SANTE]: cases.replace(bloc, `  - candidat: ${FICHE_FICTIVE}\n    etat: mesures\n`),
+    },
+    'test: mesure publiée fictive',
+  );
+}
 
 /** Ajoute la personne fictive connue au dépôt temporaire, dans l'état d'une personne déjà importée et relue. */
 function ajouterPersonneFictive(depot: string): void {
@@ -258,6 +308,21 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
   const nodeReel = process.execPath;
   const nodeModules = realpathSync(path.join(REPO_ROOT, 'node_modules'));
   const shaOrigine = (): string => sh(origine, ['rev-parse', 'refs/heads/main']);
+  // Un commit sur l'origine via `depot`, puis `depot` revient à son état d'avant (deux appels ne s'enchaînent pas).
+  const commitFichiers = (fichiers: Record<string, string>, message: string): string => {
+    const avant = sh(depot, ['rev-parse', 'HEAD']);
+    for (const [fichier, contenu] of Object.entries(fichiers)) {
+      const cible = path.join(depot, fichier);
+      mkdirSync(path.dirname(cible), { recursive: true });
+      writeFileSync(cible, contenu);
+      sh(depot, ['add', '--', fichier]);
+    }
+    sh(depot, ['commit', '-q', '-m', message]);
+    sh(depot, ['push', '-q', 'origin', 'main']);
+    const nouveau = sh(depot, ['rev-parse', 'HEAD']);
+    sh(depot, ['reset', '-q', '--hard', avant]);
+    return nouveau;
+  };
 
   const executer: DependancesAuto['executer'] = (commande, args, options) => {
     appels.push({ commande, args: [...args] });
@@ -342,18 +407,8 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
     appels: () => appels,
     telegramEnvoyes: () => telegram,
     shaOrigine,
-    commitOrigine: (fichier, contenu, message) => {
-      const avant = sh(depot, ['rev-parse', 'HEAD']);
-      const cible = path.join(depot, fichier);
-      mkdirSync(path.dirname(cible), { recursive: true });
-      writeFileSync(cible, contenu);
-      sh(depot, ['add', '--', fichier]);
-      sh(depot, ['commit', '-q', '-m', message]);
-      sh(depot, ['push', '-q', 'origin', 'main']);
-      const nouveau = sh(depot, ['rev-parse', 'HEAD']);
-      sh(depot, ['reset', '-q', '--hard', avant]);
-      return nouveau;
-    },
+    commitOrigine: (fichier, contenu, message) => commitFichiers({ [fichier]: contenu }, message),
+    commitOrigineFichiers: (fichiers, message) => commitFichiers(fichiers, message),
     empreinte,
     amont,
     jeuDeBase,

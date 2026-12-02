@@ -1,5 +1,5 @@
 import type { Entry } from '../../src/lib/content-core/load.ts';
-import { MARQUEUR_GLOSSAIRE, PERIMETRE_EQUITE } from '../../src/lib/content-core/rules/config.ts';
+import { MARQUEUR_GLOSSAIRE } from '../../src/lib/content-core/rules/config.ts';
 import { dansPerimetre } from '../../src/lib/content-core/rules/equite.ts';
 import { slugGlossaire } from '../../src/lib/content-core/rules/references.ts';
 import { foldKey } from '../../src/lib/content-core/rules/text/normalize.ts';
@@ -136,6 +136,8 @@ export function verifierPilote(entries: Entry[], couverture: CouvertureThemes): 
   }
 
   // --- Cases de couverture ----------------------------------------------------------------------------------
+  // Sortie des thèmes (décision du 2026-12-01, ADR-066) : la case ou la mesure d'une personne hors du périmètre
+  // d'équité n'est ni exigée ni signalée ; ses fichiers restent soumis aux contrôles de contenu.
   const mesuresDe = (candidat: string, theme: string): Entry[] => mesures.filter((m) => m.data.candidat === candidat && m.data.theme === theme);
   // Thème publié : la case doit dire ce que la production affiche, donc seules les mesures publiées comptent. Une
   // mesure retirée en urgence (`relecture -- retirer`, repassée en brouillon avec sa case changée dans la même
@@ -175,23 +177,22 @@ export function verifierPilote(entries: Entry[], couverture: CouvertureThemes): 
           err('PILOTE_SOURCE_CONSULTEE', file, `la case de ${id} (thème ${theme}) cite la source consultée « ${sid} », qui n’existe pas ou n’appartient pas à ${id}`);
         }
       }
-      if (!perimetre.has(id)) {
-        avert('PILOTE_HORS_PERIMETRE', file, `la couverture du thème ${theme} contient une case pour ${id}, hors du périmètre d’équité (statuts ${PERIMETRE_EQUITE.join(', ')})`);
-      }
     }
 
     if (!livre) continue;
 
     // Thème livré : chaque candidat du périmètre a sa case, et la case dit la même chose que les mesures.
     const presents = new Set(cases.map(({ c }) => texte(c.candidat)));
+    const attendus = themePublie(theme) ? perimetreProduction : perimetre;
     if (fichiers.length > 0) {
-      const attendus = themePublie(theme) ? perimetreProduction : perimetre;
       for (const id of [...attendus].sort()) {
         if (!presents.has(id)) err('PILOTE_CASE_MANQUANTE', fichiers[0]?.file, `le candidat ${id} n’a pas de case dans la couverture du thème livré ${theme}${themePublie(theme) ? ' (thème publié : statut relu)' : ''}`);
       }
     }
     for (const { c, file } of cases) {
       const id = texte(c.candidat);
+      // Sortie des thèmes (ADR-066) : la case d'une personne hors du périmètre du mode est gardée et ignorée.
+      if (!attendus.has(id)) continue;
       const etat = texte(c.etat);
       const comptees = mesuresComptees(id, theme);
       const nb = comptees.length;
@@ -214,10 +215,6 @@ export function verifierPilote(entries: Entry[], couverture: CouvertureThemes): 
   for (const m of mesures) {
     const candidat = texte(m.data.candidat);
     const theme = texte(m.data.theme);
-    if (!perimetre.has(candidat)) {
-      avert('PILOTE_HORS_PERIMETRE', m.file, `la mesure ${m.id} concerne ${candidat}, hors du périmètre d’équité (statuts ${PERIMETRE_EQUITE.join(', ')})`);
-    }
-
     const source = sources.get(texte(m.data.source));
     if (source !== undefined && source.data.type !== 'tribune') {
       const hote = hoteInterdit(texte(source.data.url));

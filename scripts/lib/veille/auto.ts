@@ -40,14 +40,14 @@ import { ligneAmont } from './decider.ts';
 import { dossierVerrou, ecrirePrive, lireEtat } from './etat.ts';
 import { ID_CANDIDAT, idsPris, ligneCorrespondance } from './identite.ts';
 import type { LigneCorrespondanceAuto } from './identite.ts';
-import { CasesNonVerifiees, ecartsCouverture, ecrireCasesManquantes, ecrireCorrespondances, ecrireMotifs, relireParAgent, synchroniserCouverture } from './ecriture-auto.ts';
+import { CasesNonVerifiees, ecartsCouverture, ecrireCasesManquantes, ecrireCorrespondances, ecrireMotifs, mesuresPubliees, perimetreProduction, relireParAgent, synchroniserCouverture } from './ecriture-auto.ts';
 import { cheminsAuto, modeAuto } from './mode-auto.ts';
 import { verifierPerimetre } from './perimetre-ecriture.ts';
 import { miseAJourMecanique } from './preparer.ts';
 import { lireConfigPush, preparerPush, pousserAvanceRapide } from './pousser.ts';
 import type { ExecuterEnv } from './pousser.ts';
 import { lireReglesTypeSource } from './type-source.ts';
-import { RAISON_NON_RELU, choisirMotif, ligneReserve } from './reserves-auto.ts';
+import { NOMBRE_MESURES_MAX, RAISON_NON_RELU, choisirMotif, ligneReserve } from './reserves-auto.ts';
 import type { MotifRenoncement, ReserveAuto } from './reserves-auto.ts';
 import type { TexteSource } from './sources-texte.ts';
 
@@ -370,6 +370,9 @@ async function executerPassage(
   }
   j.fiches = [...new Set(j.fiches)];
 
+  // Périmètre d'équité de production avant toute écriture, pour dire la sortie des thèmes (ADR-066).
+  const perimetreAvant = perimetreProduction(wt);
+
   // (8) Motifs (seule écriture admise dans une ligne existante), correspondances, (9) import réel, mises à jour
   // mécaniques, contrôles.
   if (motifs.length > 0) ecrireMotifs(wt, motifs);
@@ -429,6 +432,17 @@ async function executerPassage(
   );
   if (!relecture.ok) throw new Arret('controle_rouge', `relecture refusée pour ${relecture.refus} : ${relecture.messages.slice(-1)[0] ?? ''}`);
   note(`${cases.length} case(s) écrite(s), ${relecture.relus} élément(s) relu(s) par l'agent`);
+  // Sortie des thèmes (décision d'Erwan du 2026-12-01, ADR-066) : une personne sortie du périmètre de production qui
+  // avait des mesures publiées est dite par une réserve fermée ; aucune écriture, aucun arrêt, aucun agent.
+  const perimetreApres = perimetreProduction(wt);
+  for (const id of [...perimetreAvant].filter((x) => !perimetreApres.has(x)).sort()) {
+    const n = mesuresPubliees(wt, id);
+    if (n === 0) continue;
+    reserver({ genre: 'mesures_retirees', fiche: id, nombre: Math.min(n, NOMBRE_MESURES_MAX) });
+    j.fiches.push(...ficheValide(id));
+    note(`sortie des thèmes : ${n} mesure(s) publiée(s) ne sont plus affichées dans les thèmes`);
+  }
+  j.fiches = [...new Set(j.fiches)];
   if (j.reserves.length > 0) note(`${j.reserves.length} réserve(s) sans arrêt`);
 
   // (12) Validation de production, garde de périmètre sur le diff indexé, puis commit.

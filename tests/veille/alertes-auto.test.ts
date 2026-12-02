@@ -83,6 +83,13 @@ describe('texte d\'alerte', () => {
     assert.ok(lignes.findIndex((l) => l.startsWith('réserve : ')) < lignes.findIndex((l) => l.startsWith('rapport : ')));
     assert.doesNotMatch(t, /Essai Fictif/);
   });
+  it('réserve de sortie des thèmes : ligne fermée, sans nom (quick 261201-wmq)', () => {
+    const reserves = [{ genre: 'mesures_retirees', fiche: 'essai-fictif', nombre: 1 }] as Alerte['reserves'];
+    const t = texteAlerteAuto(alerte({ reserves }));
+    for (const l of t.split('\n')) assert.ok(PREFIXES_ALERTE.some((p) => l.startsWith(p)), l);
+    assert.deepEqual(t.split('\n').filter((l) => l.startsWith('réserve : ')), ['réserve : mesures retirées des thèmes essai-fictif : 1']);
+    assert.doesNotMatch(t, /Essai Fictif/);
+  });
   it('réserves bornées à 10, puis « réserve : +N »', () => {
     const reserves = Array.from({ length: 13 }, () => ({ genre: 'identite_repli' as const, fiche: 'essai-fictif' }));
     const t = texteAlerteAuto(alerte({ reserves }));

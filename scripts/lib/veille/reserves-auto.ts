@@ -6,6 +6,7 @@
 // Chaque réserve est une valeur fermée (genre, identifiant de fiche, motif ou raison de la liste) : aucune ne porte un
 // nom ni un texte produit par un agent. Le motif d'un désistement est celui des deux agents s'ils s'accordent et qu'il
 // est cohérent avec l'historique relu, sinon un défaut fixe (motifParDefaut). Module pur.
+// Réserve de sortie des thèmes (quick 261201-wmq, ADR-066) : fiche et nombre de mesures publiées, calculés par le code.
 import { MOTIFS_RENONCEMENT } from '../rapport-import.ts';
 import { statutRetenu } from '../../../src/lib/content-core/rules/equite.ts';
 import { ID_CANDIDAT } from './identite.ts';
@@ -15,9 +16,13 @@ export type MotifRenoncement = (typeof MOTIFS_RENONCEMENT)[number];
 export type ReserveAuto =
   | { genre: 'motif'; fiche: string; motif: MotifRenoncement; origine: 'agents' | 'defaut' }
   | { genre: 'statut_non_relu'; fiche: string; raison: 'doute_agent' | 'date_au_mois' }
-  | { genre: 'identite_repli'; fiche: string };
+  | { genre: 'identite_repli'; fiche: string }
+  | { genre: 'mesures_retirees'; fiche: string; nombre: number };
 
 export const RESERVES_MAX = 50;
+
+/** Plafond du nombre de mesures dit par la réserve de sortie des thèmes (entier de 1 à 999). */
+export const NOMBRE_MESURES_MAX = 999;
 
 /** Raisons fermées d'un statut laissé non relu (constantes : l'orchestrateur ne porte aucun ancien code d'arrêt). */
 export const RAISON_NON_RELU = { doute: 'doute_agent', dateAuMois: 'date_au_mois' } as const;
@@ -52,6 +57,8 @@ export function ligneReserve(r: ReserveAuto): string {
       return `statut non relu ${r.fiche} (${r.raison})`;
     case 'identite_repli':
       return `identité par repli ${r.fiche}`;
+    case 'mesures_retirees':
+      return `mesures retirées des thèmes ${r.fiche} : ${r.nombre}`;
   }
 }
 
@@ -79,6 +86,12 @@ function lireReserve(v: unknown): ReserveAuto | null {
   if (o.genre === 'identite_repli') {
     if (!clesExactes(o, ['genre', 'fiche'])) return null;
     return { genre: 'identite_repli', fiche };
+  }
+  if (o.genre === 'mesures_retirees') {
+    if (!clesExactes(o, ['genre', 'fiche', 'nombre'])) return null;
+    const n = o.nombre;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > NOMBRE_MESURES_MAX) return null;
+    return { genre: 'mesures_retirees', fiche, nombre: n };
   }
   return null;
 }

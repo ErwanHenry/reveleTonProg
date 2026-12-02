@@ -15,7 +15,7 @@ import { ajouterMotif } from '../../scripts/lib/veille/decider.ts';
 import { SCHEMA_MOTIF } from '../../scripts/lib/veille/agent-claude.ts';
 import { lireYamlPlafonne } from '../../src/lib/content-core/yaml-plafonne.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
-import { creerMondeAuto, FICHE_FICTIVE, FICTIF, JETON_AGENT_SENTINELLE, ligneFictive, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
+import { ARCHIVE_FICTIVE, CASES_SANTE, MESURE_FICTIVE, SOURCE_FICTIVE, ajouterMesurePublieeFictive, creerMondeAuto, FICHE_FICTIVE, FICTIF, JETON_AGENT_SENTINELLE, ligneFictive, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
 import type { JeuAmont, MondeAuto, OptionsMonde } from '../helpers/monde-auto.ts';
 import { REPO_ROOT } from '../helpers/validate-yaml.ts';
 
@@ -329,6 +329,30 @@ describe('désistements et entrées sans arrêt (décision d’Erwan du 2026-12-
     assert.ok(!git(m.worktree, ['show', '--format=', 'HEAD', '--', 'src/content']).includes(DETAIL));
     assert.match(readFileSync(r.rapport, 'utf8'), /- motif essai-fictif ralliement \(agents\)/);
     assert.doesNotMatch(m.journal.join('\n'), /Essai Fictif|retire sa candidature/);
+  });
+
+  // Quick 261201-wmq : sortie des thèmes (ADR-066), réserve fermée calculée par le code, aucune écriture nouvelle.
+  it('désistement d’une personne fictive avec une mesure publiée : pret sans arrêt, réserve mesures retirées des thèmes', async () => {
+    const m = monde({ modifierAmont: desistement, scenariosClaude: [CONFIRME, CONFIRME, motif('ralliement')] });
+    ajouterMesurePublieeFictive(m);
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.deepEqual(r.reserves, [
+      { genre: 'motif', fiche: FICHE_FICTIVE, motif: 'ralliement', origine: 'agents' },
+      { genre: 'mesures_retirees', fiche: FICHE_FICTIVE, nombre: 1 },
+    ]);
+    assert.deepEqual(r.fiches, [FICHE_FICTIVE]);
+    const s = dernierStatut(m, FICHE_FICTIVE);
+    assert.deepEqual([s.code, s.statut_relecture], ['renonce', 'relu']);
+    assert.match(readFileSync(path.join(m.worktree, MESURE_FICTIVE), 'utf8'), /^statut_relecture: publie$/m);
+    assert.match(readFileSync(path.join(m.worktree, CASES_SANTE), 'utf8'), /^ {2}- candidat: essai-fictif\n {4}etat: mesures$/m);
+    // Mesure, source, archive et case santé : octet pour octet ceux de l'origine.
+    for (const f of [MESURE_FICTIVE, SOURCE_FICTIVE, ARCHIVE_FICTIVE, CASES_SANTE]) {
+      assert.equal(spawnSync('git', ['diff', '--quiet', 'origin/main', 'HEAD', '--', f], { cwd: m.worktree }).status, 0, `${f} modifié`);
+    }
+    assert.doesNotMatch(readFileSync(path.join(m.worktree, 'data/couverture-themes.yaml'), 'utf8'), /- id: essai-fictif\n/);
+    assert.match(readFileSync(r.rapport, 'utf8'), /mesures retirées des thèmes essai-fictif : 1/);
   });
 
   const defauts: [string, { stdout: string; code?: number }[]][] = [

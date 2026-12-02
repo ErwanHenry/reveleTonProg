@@ -2,7 +2,7 @@
 // Statuts jouets écrits à la main ; personne fictive seulement.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { choisirMotif, ligneReserve, lireReserves, motifCoherent, motifParDefaut, type ReserveAuto } from '../../scripts/lib/veille/reserves-auto.ts';
+import { NOMBRE_MESURES_MAX, choisirMotif, ligneReserve, lireReserves, motifCoherent, motifParDefaut, type ReserveAuto } from '../../scripts/lib/veille/reserves-auto.ts';
 
 const st = (code: string, date: string, statut_relecture = 'relu'): Record<string, unknown> => ({ code, date, statut_relecture });
 const FICHE = 'essai-fictif';
@@ -76,5 +76,30 @@ describe('lireReserves', () => {
   it('50 entrées au plus', () => {
     const r = lireReserves(Array.from({ length: 70 }, () => ({ genre: 'identite_repli', fiche: FICHE })));
     assert.equal(r.length, 50);
+  });});
+
+// Quick 261201-wmq : réserve de sortie des thèmes (ADR-066), calculée par le code.
+describe('réserve mesures_retirees', () => {
+  it('ligne exacte', () => {
+    assert.equal(ligneReserve({ genre: 'mesures_retirees', fiche: FICHE, nombre: 2 }), 'mesures retirées des thèmes essai-fictif : 2');
+    assert.equal(NOMBRE_MESURES_MAX, 999);
+  });
+  it('relecture stricte : entier de 1 à 999, clés exactes, fiche conforme', () => {
+    const bonne = { genre: 'mesures_retirees', fiche: FICHE, nombre: 1 };
+    assert.deepEqual(lireReserves([bonne]), [bonne]);
+    assert.deepEqual(lireReserves([{ ...bonne, nombre: 999 }]), [{ ...bonne, nombre: 999 }]);
+    const mauvaises = [
+      { ...bonne, nombre: 0 },
+      { ...bonne, nombre: -1 },
+      { ...bonne, nombre: 1.5 },
+      { ...bonne, nombre: '2' },
+      { ...bonne, nombre: 1000 },
+      { ...bonne, nombre: Number.NaN },
+      { ...bonne, titre: 'Mesure fictive' },
+      { genre: 'mesures_retirees', fiche: FICHE },
+      { ...bonne, fiche: 'Essai Fictif' },
+      { ...bonne, fiche: '../x' },
+    ];
+    assert.deepEqual(lireReserves(mauvaises), []);
   });
 });

@@ -107,14 +107,69 @@ describe('relecture publier (corpus M1 temporaire)', () => {
     assert.equal(r.code, 0, r.erreur.join('\n'));
   });
 
-  it('refuse une mesure d’un candidat hors du périmètre d’équité', () => {
-    const f = 'src/content/mesures/elise-erard/guichet-unique.yaml';
-    // Une mesure de plus du thème, au nom d’un candidat hors périmètre (luc-retire a renoncé).
+  it('ignore une mesure d’une personne hors du périmètre d’équité (sortie des thèmes, ADR-066)', () => {
+    // Une mesure de plus du thème, relue, au nom d’une personne hors périmètre (luc-retire a renoncé).
+    const f = 'src/content/mesures/luc-retire/une-mesure.yaml';
     mkdirSync(c.chemin('src/content/mesures/luc-retire'), { recursive: true });
-    c.ecrire('src/content/mesures/luc-retire/une-mesure.yaml', c.lire(f).replace('candidat: elise-erard', 'candidat: luc-retire'));
+    c.ecrire(f, c.lire(MESURE_ELISE).replace('id: elise-erard/guichet-unique', 'id: luc-retire/une-mesure').replace('candidat: elise-erard', 'candidat: luc-retire'));
+    // La source du programme commun compte aussi luc-retire, pour que la mesure ne soit refusée que par son périmètre.
+    const SOURCE = 'src/content/sources/programme-commun-fictif.yaml';
+    c.ecrire(SOURCE, c.lire(SOURCE).replace('  - jean-imaginaire\n', '  - jean-imaginaire\n  - luc-retire\n'));
+    const octets = c.lire(f);
+    assert.match(octets, /^statut_relecture: relu$/m);
+    const avant = c.arbre();
     const r = lancer(c);
-    assert.equal(r.code, 1);
-    assert.match(r.erreur.join('\n'), /hors du périmètre|luc-retire/);
+    assert.equal(r.code, 0, r.erreur.join('\n'));
+    const sortie = r.sortie.join('\n');
+    assert.match(sortie, /mesures ignorées \(personne hors du périmètre d’équité, sortie des thèmes\) : 1 \(luc-retire\/une-mesure\)/);
+    assert.match(sortie, /^3 mesures publiées, thème logement publié$/m);
+    assert.equal(c.lire(f), octets, 'la mesure ignorée n’est jamais écrite');
+    const apres = c.arbre();
+    for (const m of [MESURE_ELISE, MESURE_MARIE_1, MESURE_MARIE_2]) {
+      assert.equal(apres.get(m), avant.get(m)!.replace('statut_relecture: relu\n', 'statut_relecture: publie\n'));
+    }
+  });
+
+  it('une personne fictive avec mesures publiées renonce : publier un autre candidat du même thème passe', () => {
+    // Thème déjà publié : Marie a 2 mesures publiées et sa case dit « mesures ».
+    c = corpusRelecture();
+    themePublie(c);
+    const MARIE = 'src/content/candidats/marie-fictive.yaml';
+    const blocLuc = c.lire('src/content/candidats/luc-retire.yaml');
+    const debut = blocLuc.indexOf('  - code: renonce');
+    assert.ok(debut > 0, 'bloc renonce de luc-retire');
+    const renonce = blocLuc
+      .slice(debut)
+      .replace('date: 2026-10-25', 'date: 2026-11-19')
+      .replace('statut_relecture: relu', 'statut_relecture: brouillon')
+      .replace(/^ {4}relecteur: .*\n/m, '')
+      .replace(/^ {4}date_relecture: .*\n?/m, '');
+    const marie = c.lire(MARIE);
+    c.ecrire(MARIE, `${marie.endsWith('\n') ? marie : `${marie}\n`}${renonce.endsWith('\n') ? renonce : `${renonce}\n`}`);
+    const rs = c.lancer('marquer', 'statut', 'marie-fictive', '--hors-perimetre', '--date', DATE, '--relecteur', 'Erwan Henry');
+    assert.equal(rs.code, 0, rs.stderr);
+
+    const BIS = 'src/content/mesures/elise-erard/guichet-unique-bis.yaml';
+    c.ecrire(
+      BIS,
+      c
+        .lire(MESURE_ELISE)
+        .replace('id: elise-erard/guichet-unique', 'id: elise-erard/guichet-unique-bis')
+        .replace(/^titre: .*$/m, 'titre: Second guichet départemental du logement social (fictif)')
+        .replace(/^statut_relecture: publie\n(relecteur: .*\n)?(date_relecture: .*\n)?/m, 'statut_relecture: brouillon\n'),
+    );
+    const rm = c.lancer('marquer', 'mesure', 'elise-erard/guichet-unique-bis', '--date', DATE, '--relecteur', 'Erwan Henry');
+    assert.equal(rm.code, 0, rm.stderr);
+
+    const avant = c.arbre();
+    const r = lancer(c);
+    assert.equal(r.code, 0, r.erreur.join('\n'));
+    assert.match(r.sortie.join('\n'), /mesures ignorées \(personne hors du périmètre d’équité, sortie des thèmes\) : 2 \(marie-fictive\/aide-construction, marie-fictive\/encadrement-loyers\)/);
+    const apres = c.arbre();
+    assert.match(apres.get(BIS)!, /^statut_relecture: publie$/m);
+    for (const f of [MESURE_MARIE_1, MESURE_MARIE_2, FICHIER_COUVERTURE, MARIE]) assert.equal(apres.get(f), avant.get(f), `${f} inchangé`);
+    const prod = loadAll(c.racine, { mode: 'production', schemasDir: contexteTest(c.racine).ctx.schemasDir });
+    assert.deepEqual(prod.diagnostics.filter((d) => d.severity === 'error'), []);
   });
 
   it('--dry-run applique la validation de production d’après écriture, sur une copie : refus annoncé, rien d’écrit (IN-04)', () => {
