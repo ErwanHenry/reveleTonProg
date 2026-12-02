@@ -161,9 +161,9 @@ cases:
     verifie_le: 2026-11-17
     verifie_par: l'agent d'IA Claude
   - candidat: dominique-de-villepin
-    etat: programme_non_publie
-    verifie_le: 2026-12-01
-    verifie_par: Claude (agent), à relire par Erwan Henry
+    etat: mesures
+    verifie_le: 2026-12-02
+    verifie_par: l'agent d'IA Claude
   - candidat: eric-zemmour
     etat: mesures
     verifie_le: 2026-11-17
