@@ -146,15 +146,21 @@ function rapportMarkdown(d: DependancesAuto, j: Journal, code: string, mode: str
   return out.join('\n');
 }
 
+/**
+ * Citation refusée d'un agent (quick 261203-0kr, diagnostic) : écrite dans les verdicts du rapport local seulement
+ * (0600, hors dépôt), jamais dans le journal, l'alerte ni l'état.
+ */
+const citationRefusee = (r: { ok: false; citation?: string }): string => (r.citation === undefined ? '' : ` ; citation refusée ${enCode(r.citation)}`);
+
 function resumeMotif(nom: string, r: ResultatMotif, choix: { motif: MotifRenoncement; origine: 'agents' | 'defaut' }): string {
   const base = `- motif du désistement ${enCode(nom)} : `;
-  const agents = r.ok ? `${enCode(r.motif)} pour les deux agents ; citations ${r.citations.map((c) => enCode(c)).join(' et ')}` : `non concluant (${r.raison})`;
+  const agents = r.ok ? `${enCode(r.motif)} pour les deux agents ; citations ${r.citations.map((c) => enCode(c)).join(' et ')}` : `non concluant (${r.raison})${citationRefusee(r)}`;
   return `${base}${agents} ; retenu ${enCode(choix.motif)} (${choix.origine === 'agents' ? 'agents' : 'défaut'}) ; coût ${r.coutUsd.toFixed(4)} USD`;
 }
 
 function resumeVerdict(nom: string, q: string, r: ResultatDouble): string {
   const base = `- ${q} ${enCode(nom)} : `;
-  return r.ok ? `${base}confirmé ; citations ${r.citations.map((c) => enCode(c)).join(' et ')} ; coût ${r.coutUsd.toFixed(4)} USD` : `${base}refusé (${r.raison}) ; coût ${r.coutUsd.toFixed(4)} USD`;
+  return r.ok ? `${base}confirmé ; citations ${r.citations.map((c) => enCode(c)).join(' et ')} ; coût ${r.coutUsd.toFixed(4)} USD` : `${base}refusé (${r.raison})${citationRefusee(r)} ; coût ${r.coutUsd.toFixed(4)} USD`;
 }
 
 export async function preparerPassage(d: DependancesAuto, p: { mode: 'a_blanc' | 'publier' }): Promise<Preparation> {
@@ -356,11 +362,16 @@ async function executerPassage(
 
   // (7 bis) Motif de chaque désistement d'une personne connue sans motif dans la table : deux agents sur le texte de la
   // source et le texte amont `statut_detail` (bloc non fiable du prompt seulement), sinon défaut fixe (reserves-auto.ts).
+  // Le nom de famille (comme à l'étape 7) sert à choisir les extraits d'une source longue ; absent : nom complet seul.
   const motifs: { idAmont: string; motif: MotifRenoncement }[] = [];
   for (const md of [...(entree.motifsADecider ?? [])].sort((a, b) => (a.idAmont < b.idAmont ? -1 : a.idAmont > b.idAmont ? 1 : 0))) {
     const l = ligneAmont(octets, md.idAmont);
     const textes = [textesSource.get(md.idAmont) ?? '', l.statut_detail ?? ''].filter((t) => t.trim() !== '');
-    const res: ResultatMotif = textes.length === 0 ? { ok: false, raison: 'insuffisant', coutUsd: 0 } : await classerMotifAvecDeuxAgents({ cfg, personne: l.nom, textes, lancer: d.lancer });
+    const nomFamille = lignes.find((x) => x.idAmont === md.idAmont)?.entree.nom ?? (Object.hasOwn(tableAvant, md.idAmont) ? tableAvant[md.idAmont]?.nom : undefined);
+    const res: ResultatMotif =
+      textes.length === 0
+        ? { ok: false, raison: 'insuffisant', coutUsd: 0 }
+        : await classerMotifAvecDeuxAgents({ cfg, personne: l.nom, ...(nomFamille !== undefined && nomFamille !== '' ? { nomFamille } : {}), textes, lancer: d.lancer });
     j.coutUsd += res.coutUsd;
     const choix = choisirMotif(res.ok ? { ok: true, motif: res.motif } : { ok: false }, md.avant);
     j.verdicts.push(resumeMotif(l.nom, res, choix));
@@ -407,7 +418,10 @@ async function executerPassage(
       if (!urls[id].includes(t.url)) urls[id].push(t.url);
     }
     // Une part du budget de texte par source (WR-03) ; constat d'absence : appréciation des agents sur les pages lues.
-    const res = await verifierAvecDeuxAgents({ cfg, question: { genre: 'programme', personne: l.nom }, texte: textes, lancer: d.lancer });
+    // Nom de famille de la table : extraits d'une page longue autour du nom (quick 261203-0kr).
+    const nomFamille = Object.hasOwn(table, idAmont) ? table[idAmont]?.nom : undefined;
+    const question: QuestionAgent = { genre: 'programme', personne: l.nom, ...(nomFamille !== undefined && nomFamille !== '' ? { nomFamille } : {}) };
+    const res = await verifierAvecDeuxAgents({ cfg, question, texte: textes, lancer: d.lancer });
     j.coutUsd += res.coutUsd;
     j.verdicts.push(resumeVerdict(l.nom, 'programme non publié', res));
     if (!res.ok) throw new Arret(res.raison === 'infirme' ? 'programme_signale' : 'doute_agent', `constat de programme non confirmé (${res.raison})`, ficheValide(id));

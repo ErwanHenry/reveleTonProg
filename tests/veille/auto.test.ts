@@ -18,6 +18,7 @@ import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
 import { ARCHIVE_FICTIVE, CASES_SANTE, MESURE_FICTIVE, SOURCE_FICTIVE, ajouterMesurePublieeFictive, creerMondeAuto, FICHE_FICTIVE, FICTIF, JETON_AGENT_SENTINELLE, ligneFictive, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
 import type { JeuAmont, MondeAuto, OptionsMonde } from '../helpers/monde-auto.ts';
 import { REPO_ROOT } from '../helpers/validate-yaml.ts';
+import { texteAlerteAuto } from '../../scripts/lib/veille/alertes-auto.ts';
 
 const git = (cwd: string, args: string[]): string => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -629,6 +630,74 @@ describe('préparation : écriture, garde de périmètre, commit et ci:local', (
     for (const c of ['motif_a_decider', 'date_au_mois']) assert.ok(!(CODES_ARRET as readonly string[]).includes(c), c);
     const src = readFileSync(path.join(REPO_ROOT, 'scripts', 'lib', 'veille', 'auto.ts'), 'utf8');
     assert.ok(!src.includes("'motif_a_decider'") && !src.includes("'date_au_mois'"));
+  });
+});
+
+describe('sources longues (quick 261203-0kr)', () => {
+  const REMPLI = (n: number): string => 'Texte de remplissage sans rapport. '.repeat(Math.ceil(n / 35) + 1).slice(0, n);
+  const long = (url: string, suite: string): TexteSource => ({ ok: true, url, texte: `${REMPLI(35_000)} ${suite}`, tronque: false });
+
+  it('statut d\'une personne nouvelle dont le nom n\'apparaît qu\'après 35 000 caractères : confirmé et relu', async () => {
+    const m = monde({ modifierAmont: nouvelle(), textes: { ...TEXTES, [URL_S]: long(URL_S, `Page de Jeanne Duval. ${PHRASE}`) } });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.ok(!r.reserves.some((x) => x.genre === 'statut_non_relu' && x.fiche === 'jeanne-duval'), JSON.stringify(r.reserves));
+    assert.equal(relecturesStatut(m.worktree, 'jeanne-duval'), 1);
+    assert.ok((m.fauxClaude.entrees()[0] ?? '').includes(PHRASE));
+  });
+
+  const RENONCE = 'Essai Fictif annonce retirer sa candidature à la présidentielle de 2027, sans autre précision.';
+  const CIT_RENONCE = 'annonce retirer sa candidature à la présidentielle de 2027';
+  const desistementLong = (j: JeuAmont): void => {
+    const c = fictive(j);
+    changerStatut(c, 'renonce', '2026-11-18', URL_D);
+    c.statut_detail = '';
+  };
+
+  it('désistement dont la source n\'a le nom et le renoncement qu\'après 30 000 caractères : statut confirmé, motif retrait des agents', async () => {
+    const m = monde({
+      modifierAmont: desistementLong,
+      textes: { ...TEXTES, [URL_D]: long(URL_D, RENONCE) },
+      scenariosClaude: [{ stdout: sortieAgent('confirme', CIT_RENONCE) }, { stdout: sortieAgent('confirme', CIT_RENONCE) }, motif('retrait', CIT_RENONCE)],
+    });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.deepEqual(r.reserves, [{ genre: 'motif', fiche: FICHE_FICTIVE, motif: 'retrait', origine: 'agents' }]);
+    assert.ok((m.fauxClaude.entrees()[2] ?? '').includes(RENONCE), 'renoncement dans le prompt du motif');
+  });
+
+  it('motif : seul le nom de famille figure près du renoncement : extrait autour du nom de famille', async () => {
+    const seulNom = 'Le candidat Fictif annonce retirer sa candidature à la présidentielle de 2027.';
+    const m = monde({
+      modifierAmont: desistementLong,
+      textes: { ...TEXTES, [URL_D]: long(URL_D, seulNom) },
+      scenariosClaude: [{ stdout: sortieAgent('confirme', CIT_RENONCE) }, { stdout: sortieAgent('confirme', CIT_RENONCE) }, motif('retrait', CIT_RENONCE)],
+    });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    assert.ok((m.fauxClaude.entrees()[2] ?? '').includes(seulNom), 'phrase près du nom de famille dans le prompt du motif');
+  });
+
+  it('constat de programme : seul le nom de famille figure dans une page longue : extrait autour du nom de famille', async () => {
+    const PROG = 'Mme Duval présente ici sa démarche de campagne, sans programme publié à ce jour.';
+    const m = monde({ modifierAmont: nouvelle(), textes: { ...TEXTES, [URL_C]: long(URL_C, PROG) } });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    assert.ok((m.fauxClaude.entrees()[2] ?? '').includes(PROG), 'passage près du nom de famille dans le prompt du constat');
+  });
+
+  it('statut refusé citation_introuvable : citation refusée au rapport local seulement, jamais au journal ni à l\'alerte', async () => {
+    const inventee = 'Citation fictive inventée par le premier agent, absente de la page';
+    const m = monde({ modifierAmont: nouvelle(), scenariosClaude: [{ stdout: sortieAgent('confirme', inventee) }, CONFIRME] });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.match(readFileSync(r.rapport, 'utf8'), new RegExp(`refusé \\(citation_introuvable\\) ; citation refusée \`${inventee}\``));
+    assert.ok(!m.journal.join('\n').includes(inventee));
+    const alerte = texteAlerteAuto({ code: 'pret', mode: 'a_blanc', comptes: r.comptes, sha: r.sha, rapport: r.rapport, fiches: r.fiches, home: m.home, reserves: r.reserves });
+    assert.ok(!alerte.includes(inventee));
   });
 });
 

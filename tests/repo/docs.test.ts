@@ -1327,6 +1327,12 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     }
   });
 
+  it('sources longues (quick 261203-0kr) : extraits autour du nom, contrôles sur la page entière', () => {
+    const s = sous("Ce que fait l'automate");
+    assert.ok(s.includes('page entière'), '« page entière » absent');
+    assert.ok(s.includes('autour de chaque mention du nom'), '« autour de chaque mention du nom » absent');
+  });
+
   it('chaque code de l’automate figure entre backquotes dans « Codes et alertes »', () => {
     const s = sous('Codes et alertes');
     for (const c of [...CODES_ISSUE, ...CODES_ARRET]) assert.ok(s.includes(`\`${c}\``), `code « ${c} » absent de « Codes et alertes »`);
