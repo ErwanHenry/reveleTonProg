@@ -1,5 +1,5 @@
 version: 1
-mesure_le: 2026-11-03
+mesure_le: 2026-11-03 # mesure d'origine ; mise à jour du 2026-12-01 : ligne francois-ruffin retirée (renoncement), ligne dominique-de-villepin ajoutée, sources lues le 2026-12-01
 mesure_par: Claude (agent), à relire par Erwan Henry
 regle:
   marge_egalite: 2

@@ -1,6 +1,6 @@
 # Couverture des thèmes par les sources primaires
 
-Mesure du **2026-11-03** — Claude (agent), à relire par Erwan Henry. Données : [`data/couverture-themes.yaml`](../data/couverture-themes.yaml), recalculées par `scripts/couverture-scan.ts --check-data`. Contenu publié sous Licence Ouverte 2.0 (voir [LICENSE](../LICENSE)).
+Mesure du **2026-11-03** — Claude (agent), à relire par Erwan Henry. Données : [`data/couverture-themes.yaml`](../data/couverture-themes.yaml), recalculées par `scripts/couverture-scan.ts --check-data`. Contenu publié sous Licence Ouverte 2.0 (voir [LICENSE](../LICENSE)). Mise à jour du 2026-12-01 : ligne de François Ruffin retirée (renoncement du 2026-11-21, hors du périmètre), ligne de Dominique de Villepin ajoutée après lecture en direct de ses sources primaires le 2026-12-01 ; les autres lignes restent celles de la mesure du 2026-11-03.
 
 Ce document explique comment les trois thèmes pilotes du site ont été choisis (exigence CONT-04). Il mesure la **couverture des thèmes par les documents de programme des candidats**, pas la qualité, la faisabilité ni l’intérêt des programmes. Il est repris par la page « Méthode » du site.
 
@@ -8,7 +8,7 @@ Ce document explique comment les trois thèmes pilotes du site ont été choisis
 
 1. **Périmètre.** Les 38 candidats dont le dernier statut est « déclaré » ou « primaire », rangés par nom de tri (collation française). Les personnes qui ont renoncé ou qui sont seulement pressenties n’en font pas partie.
 2. **Sources admises.** Le programme du candidat, son site de campagne, le site de son parti, ses discours, tribunes et dépôts au Conseil constitutionnel. Jamais la presse, les comparateurs et agrégateurs, Wikipédia, data.gouv.fr, ni les contributions de soutiens, ni les programmes d’élections précédentes. Les documents d’un parti sont comptés comme tels (`parti_du_candidat`), pas comme des paroles du candidat.
-3. **Lecture en direct.** Toutes les adresses ont été relues en direct le 2026-11-03. L’estimation de recherche faite avant (même date) n’est pas reprise : elle servait de piste. Chaque document de programme lu est archivé : l’extrait texte et son empreinte sha256 sont dans le dépôt public, le fichier d’origine dans un dépôt privé.
+3. **Lecture en direct.** Toutes les adresses ont été relues en direct le 2026-11-03, sauf celles de Dominique de Villepin, lues le 2026-12-01 (mise à jour du 2026-12-01). L’estimation de recherche faite avant (même date) n’est pas reprise : elle servait de piste. Chaque document de programme lu est archivé : l’extrait texte et son empreinte sha256 sont dans le dépôt public, le fichier d’origine dans un dépôt privé.
 4. **Outil et lecture humaine.** Le scanner (`scripts/couverture-scan.ts`) repère, pour chaque thème, les passages qui contiennent des mots-clés du thème. Ces repérages sont des pistes : chaque passage est relu avant de classer la case, et une note d’une ligne dit quelle section, combien d’énoncés, quelle source.
 5. **Niveaux de couverture.** Un énoncé de position est une phrase ou une puce par laquelle le candidat s’engage à faire, changer, garder ou refuser quelque chose ; une formule de politesse ou un mot isolé n’en est pas un.
 
@@ -104,6 +104,7 @@ Les dix thèmes sont séparés par 6 position(s) seulement (de 21 à 27 sur 38 c
 Règle fixée avant la mesure : on retient les trois thèmes que les sources primaires des candidats couvrent le mieux ; les thèmes à égalité (à 2 candidats près, la marge d’erreur de la mesure) sont départagés en faveur des thèmes prioritaires pour les lecteurs âgés (retraites, santé, logement). Le calcul est fait par le code (`classer` dans `scripts/lib/couverture.ts`), pas à la main :
 
 - Mesure du 2026-11-03 sur 38 candidats, 10 thèmes.
+- Mise à jour du 2026-12-01 : François Ruffin sorti du périmètre, Dominique de Villepin ajouté (sources lues le 2026-12-01) ; toujours 38 candidats, mêmes trois thèmes retenus.
 - Une position est une case « fort » ou « partiel » : « silence », « aucun » et « inaccessible » ne comptent jamais.
 - Classement : positions décroissantes, puis nombre de cases « fort » décroissant, puis ordre de la spec.
 - Règle des trois thèmes : un écart de 2 candidats au plus = égalité (marge d’erreur de la mesure).
@@ -160,5 +161,5 @@ Application du 2026-12-02, décision d’Erwan Henry (« 122 + 124 (prevention) 
 
 ## Écart entre la description du jeu de données et le fichier
 
-La description du jeu data.gouv.fr « statuts sourcés » annonce 51 personnes ; le fichier daté du 01/11/2026 (version récupérée le 2026-11-24, empreinte 495b41e8…) en contient 61 (statuts : 38 « declare », 19 « renonce », 4 « pressenti »). Cet écart est constaté, pas expliqué. Le périmètre de cette mesure est calculé à partir des fiches (38 lignes), jamais à partir de la description.
+La description du jeu data.gouv.fr « statuts sourcés » annonce 51 personnes ; le fichier daté du 01/11/2026 (version récupérée le 2026-12-01, empreinte 495b41e8…) en contient 61 (statuts : 38 « declare », 19 « renonce », 4 « pressenti »). Cet écart est constaté, pas expliqué. Le périmètre de cette mesure est calculé à partir des fiches (38 lignes), jamais à partir de la description.
 
