@@ -1,7 +1,7 @@
 // Phase 10.3, plan 03 : récupération du texte des sources. Fetch et lookup injectés, aucun accès réseau réel.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { TEXTE_MAX, recupererTexte } from '../../scripts/lib/veille/sources-texte.ts';
+import { TEXTE_SOURCE_MAX, recupererTexte } from '../../scripts/lib/veille/sources-texte.ts';
 
 const PUBLIC = async (): Promise<{ address: string; family: number }[]> => [{ address: '93.184.215.14', family: 4 }];
 const PRIVE = async (): Promise<{ address: string; family: number }[]> => [{ address: '10.0.0.1', family: 4 }];
@@ -29,11 +29,19 @@ describe('recupererTexte', () => {
     assert.match(r.ok ? r.url : '', /^https:\/\/exemple\.test\/page/);
   });
 
-  it('texte de plus de 30 000 caractères : tronqué', async () => {
+  it('texte de plus de 30 000 caractères : gardé en entier, non tronqué (quick 261203-0kr)', async () => {
     const f = faux(() => html(`<html><body><p>${'mot '.repeat(12_000)}</p></body></html>`));
     const r = await recupererTexte('https://exemple.test/long', { fetch: f.fetch, lookup: PUBLIC });
+    assert.ok(r.ok);
+    assert.equal(r.ok && r.tronque, false);
+    assert.ok(r.ok && r.texte.length >= 47_000);
+  });
+
+  it('texte au-delà de TEXTE_SOURCE_MAX : coupé au plafond mémoire, tronqué', async () => {
+    const f = faux(() => html(`<html><body><p>${'mot '.repeat(520_000)}</p></body></html>`));
+    const r = await recupererTexte('https://exemple.test/tres-long', { fetch: f.fetch, lookup: PUBLIC });
     assert.ok(r.ok && r.tronque);
-    assert.equal(r.ok && r.texte.length, TEXTE_MAX);
+    assert.equal(r.ok && r.texte.length, TEXTE_SOURCE_MAX);
   });
 
   it('http:// et adresse privée : inaccessible, aucune requête', async () => {

@@ -28,6 +28,11 @@ import {
   sonderAgent,
   TEXTE_SONDE,
   verifierAvecDeuxAgents,
+  positionsNom,
+  extraitsAutourDuNom,
+  SEPARATEUR_EXTRAITS,
+  SEPARATEUR_SOURCES,
+  FENETRES_NOM,
   type ConfigAgent,
   type QuestionAgent,
 } from '../../scripts/lib/veille/agent-claude.ts';
@@ -331,12 +336,14 @@ describe('verifierAvecDeuxAgents', { concurrency: 4 }, () => {
     assert.ok(Date.now() - debut < 8_000);
   });
 
-  it('le texte envoyé est tronqué à 30 000 caractères et la citation se juge sur ce que l\'agent a vu', async () => {
+  it('source longue : extrait autour du nom, citation jugée sur le texte complet, prompt borné (quick 261203-0kr)', async () => {
     const long = `${'a '.repeat(16_000)}${CIT}`;
     const { cfg, faux } = monde([sc('confirme', CIT)]);
     const r = await verifierAvecDeuxAgents({ cfg, question: QUESTION, texte: long, lancer });
-    assert.equal(r.ok ? null : r.raison, 'citation_introuvable');
-    assert.ok((faux.entrees()[0] ?? '').length < 31_500);
+    assert.ok(r.ok);
+    const e = faux.entrees()[0] ?? '';
+    assert.ok(e.includes(CIT));
+    assert.ok(e.length < 31_500);
   });
 });
 
@@ -546,5 +553,158 @@ describe('classerMotifAvecDeuxAgents', { concurrency: 4 }, () => {
     const cfg = cfgJeton();
     assert.deepEqual(argumentsAgent(cfg), argumentsAgent(cfg, SCHEMA_VERDICT));
     assert.ok(argumentsAgent(cfg, SCHEMA_MOTIF).includes(JSON.stringify(SCHEMA_MOTIF)));
+  });
+});
+
+// ---------- sources longues (quick 261203-0kr) ----------
+
+const REMPLI = (n: number): string => 'Texte de remplissage sans rapport. '.repeat(Math.ceil(n / 35) + 1).slice(0, n);
+const blocNonFiable = (p: string): string => p.slice(p.indexOf('<donnees_non_fiables>\n') + '<donnees_non_fiables>\n'.length, p.indexOf('\n</donnees_non_fiables>'));
+
+describe('sources longues (quick 261203-0kr)', { concurrency: 4 }, () => {
+  it('positionsNom : casse, accents, espaces insécables, tirets et apostrophes ; mots entiers ; index du texte d\'origine', () => {
+    const t = 'Liste : JEANNE DUVAL, puis Jeanne Duval.';
+    assert.deepEqual(positionsNom(t, ['Duval', 'Jeanne Duval']), [t.indexOf('JEANNE'), t.indexOf('DUVAL'), t.indexOf('Jeanne Duval'), t.lastIndexOf('Duval')].sort((a, b) => a - b));
+    assert.deepEqual(positionsNom('a Jeanne\u00a0Duval b', ['Jeanne Duval']), [2]);
+    assert.deepEqual(positionsNom('a Jeanne\u202fDuval b', ['Jeanne Duval']), [2]);
+    assert.deepEqual(positionsNom('Mme HÉLÈNE EXEMPLE parle', ['Hélène Exemple']), [4]);
+    assert.deepEqual(positionsNom('Mme Hélène Exemple parle', ['HELENE EXEMPLE']), [4]);
+    assert.deepEqual(positionsNom('Jeanne Duval Exemple', ['Duval-Exemple']), [7]);
+    assert.deepEqual(positionsNom('Jeanne d’Exemple', ["d'Exemple"]), [7]);
+    assert.deepEqual(positionsNom('Marie Exemplaire', ['Exemple']), []);
+    assert.deepEqual(positionsNom('Marie Exemple', ['', '  ']), []);
+    assert.deepEqual(positionsNom('Exemple, Exemple', ['Exemple', 'Exemple']), [0, 9]);
+    assert.deepEqual(positionsNom('🙂 Marie Exemple', ['Marie Exemple']), [3]);
+  });
+
+  it('nomDansTexte garde ses résultats', () => {
+    assert.ok(nomDansTexte('Exemple', 'Marie EXEMPLE a dit'));
+    assert.ok(!nomDansTexte('Exemple', 'Marie Exemplaire'));
+    assert.ok(nomDansTexte('Exemple', 'Marie Exemple'.normalize('NFD')));
+    assert.ok(nomDansTexte('Hélène'.normalize('NFD'), 'Hélène Exemple'));
+  });
+
+  it('extraitsAutourDuNom : texte court rendu tel quel, nom absent : début du texte', () => {
+    assert.deepEqual(extraitsAutourDuNom('court', ['Exemple'], 100), { texte: 'court', extraits: false });
+    const t = REMPLI(50_000);
+    assert.deepEqual(extraitsAutourDuNom(t, ['Marie Exemple'], 30_000), { texte: t.slice(0, 30_000), extraits: false });
+  });
+
+  it('extraitsAutourDuNom : nom présent une fois après 40 000 caractères : phrase qui suit, pas le début', () => {
+    const t = `DEBUT-UNIQUE ${REMPLI(40_000)} Marie Exemple a déclaré sa candidature à l’élection. ${REMPLI(40_000)}`;
+    const r = extraitsAutourDuNom(t, ['Marie Exemple'], 30_000);
+    assert.equal(r.extraits, true);
+    assert.ok(r.texte.includes('Marie Exemple a déclaré sa candidature à l’élection.'));
+    assert.ok(!r.texte.includes('DEBUT-UNIQUE'));
+    assert.ok(r.texte.startsWith(SEPARATEUR_EXTRAITS));
+    assert.ok(r.texte.length <= 30_000);
+    assert.equal(r.texte.length, FENETRES_NOM[0][0] + FENETRES_NOM[0][1] + 2 * SEPARATEUR_EXTRAITS.length);
+  });
+
+  it('extraitsAutourDuNom : deux occurrences proches fusionnées, occurrences éloignées dans l\'ordre et séparées', () => {
+    const proche = `${REMPLI(40_000)} PREMIER Marie Exemple ${REMPLI(1_000)} SECOND Marie Exemple ${REMPLI(40_000)}`;
+    const r1 = extraitsAutourDuNom(proche, ['Marie Exemple'], 30_000);
+    const entre = r1.texte.slice(r1.texte.indexOf('PREMIER'), r1.texte.indexOf('SECOND'));
+    assert.ok(entre.length > 900 && !entre.includes(SEPARATEUR_EXTRAITS));
+    const loin = `${REMPLI(40_000)} PREMIER Marie Exemple ${REMPLI(20_000)} SECOND Marie Exemple ${REMPLI(40_000)}`;
+    const r2 = extraitsAutourDuNom(loin, ['Marie Exemple'], 30_000);
+    const i1 = r2.texte.indexOf('PREMIER');
+    const i2 = r2.texte.indexOf('SECOND');
+    assert.ok(i1 >= 0 && i2 > i1);
+    assert.ok(r2.texte.slice(i1, i2).includes(SEPARATEUR_EXTRAITS));
+    assert.ok(r2.texte.length <= 30_000);
+  });
+
+  it('extraitsAutourDuNom : jamais au-delà du budget, même avec 50 occurrences éloignées', () => {
+    let t = '';
+    for (let i = 0; i < 50; i++) t += `${REMPLI(5_000)} Marie Exemple numéro ${i}. `;
+    for (const budget of [30_000, 9_990, 1_000, 10]) {
+      const r = extraitsAutourDuNom(t, ['Marie Exemple'], budget);
+      assert.ok(r.texte.length <= budget, String(budget));
+    }
+    assert.ok(extraitsAutourDuNom(t, ['Marie Exemple'], 30_000).texte.includes('Marie Exemple numéro 0.'));
+  });
+
+  it('assemblerSources avec noms : textes complets gardés, parts réduites aux extraits', () => {
+    const t = `${REMPLI(40_000)} Marie Exemple parle.`;
+    const { complets, parts, texte } = assemblerSources([t], ['Marie Exemple']);
+    assert.equal(complets[0], t);
+    assert.ok((parts[0] ?? '').includes('Marie Exemple parle.'));
+    assert.ok(texte.length <= 30_000);
+  });
+
+  it('statut : nom seulement après 30 000 caractères : confirmé, prompt avec la citation et borné', async () => {
+    const source = `${REMPLI(32_000)} ${TEXTE}`;
+    const { cfg, faux } = monde([sc('confirme', CIT)]);
+    const r = await verifierAvecDeuxAgents({ cfg, question: { ...QUESTION, nomFamille: 'Exemple' }, texte: source, lancer });
+    assert.ok(r.ok, JSON.stringify(r));
+    const e = faux.entrees()[0] ?? '';
+    assert.ok(e.includes(CIT));
+    assert.ok(!blocNonFiable(e).startsWith('Texte de remplissage'));
+    assert.ok(e.length < 31_500);
+    assert.match(e, /extraits autour du nom/);
+  });
+
+  it('statut : nom de famille absent du texte complet : nom_absent, aucun agent', async () => {
+    const { cfg, faux } = monde([sc('confirme', CIT)]);
+    const r = await verifierAvecDeuxAgents({ cfg, question: { ...QUESTION, nomFamille: 'Autrenom' }, texte: `${REMPLI(32_000)} Une phrase sans le nom.`, lancer });
+    assert.equal(r.ok ? null : r.raison, 'nom_absent');
+    assert.ok(!('citation' in r));
+    assert.equal(faux.journal().length, 0);
+  });
+
+  it('citation à cheval sur deux extraits : citation_introuvable, citation de l\'agent gardée', async () => {
+    const source = `${REMPLI(40_000)} Marie Exemple ouvre la page. ${REMPLI(20_000)} Marie Exemple ferme la page. ${REMPLI(10_000)}`;
+    const ex = extraitsAutourDuNom(source, ['Marie Exemple'], 30_000).texte;
+    const i = ex.indexOf(SEPARATEUR_EXTRAITS, 10);
+    assert.ok(i > 0);
+    const cheval = ex.slice(i - 40, i + SEPARATEUR_EXTRAITS.length + 40);
+    const { cfg } = monde([sc('confirme', cheval)]);
+    const r = await verifierAvecDeuxAgents({ cfg, question: QUESTION, texte: source, lancer });
+    assert.equal(r.ok ? null : r.raison, 'citation_introuvable');
+    assert.equal(!r.ok && r.raison === 'citation_introuvable' ? r.citation : null, cheval);
+  });
+
+  it('citation inventée : la citation refusée est portée par le résultat ; insuffisant n\'en porte pas', async () => {
+    const inventee = 'Cette phrase inventée ne figure nulle part dans la page';
+    const a = monde([sc('confirme', inventee)]);
+    const r = await verifierAvecDeuxAgents({ cfg: a.cfg, question: QUESTION, texte: TEXTE, lancer });
+    assert.equal(!r.ok ? r.citation : null, inventee);
+    const b = monde([sc('insuffisant', '')]);
+    const r2 = await verifierAvecDeuxAgents({ cfg: b.cfg, question: QUESTION, texte: TEXTE, lancer });
+    assert.ok(!r2.ok && !('citation' in r2));
+  });
+
+  it('motif : page longue, nom et renoncement après 30 000 caractères : retrait', async () => {
+    const page = `${REMPLI(31_000)} ${PAGE}`;
+    const { cfg, faux } = monde([scM('retrait', CIT_PAGE)]);
+    const r = await classerMotifAvecDeuxAgents({ cfg, personne: 'Essai Fictif', textes: [page], lancer });
+    assert.ok(r.ok && r.motif === 'retrait', JSON.stringify(r));
+    assert.ok((faux.entrees()[0] ?? '').includes(CIT_PAGE));
+    assert.match(faux.entrees()[0] ?? '', /extraits autour du nom/);
+  });
+
+  it('motif : citation introuvable portée par le résultat', async () => {
+    const inventee = 'Une phrase inventée qui ne figure dans aucun texte';
+    const { cfg } = monde([scM('retrait', inventee)]);
+    const r = await classerMotifAvecDeuxAgents({ cfg, personne: 'Essai Fictif', textes: [PAGE], lancer });
+    assert.equal(!r.ok && r.raison === 'citation_introuvable' ? r.citation : null, inventee);
+  });
+
+  it('programme : citation à cheval sur deux sources toujours refusée', async () => {
+    const s1 = `${REMPLI(20_000)} Bienvenue sur le site de campagne de Marie Exemple, candidate en 2027.`;
+    const s2 = 'Rejoignez-nous lors de nos prochaines réunions publiques dans votre ville.';
+    const { cfg } = monde([sc('confirme', `candidate en 2027.${SEPARATEUR_SOURCES}Rejoignez-nous lors de nos`)]);
+    const r = await verifierAvecDeuxAgents({ cfg, question: { genre: 'programme', personne: 'Marie Exemple', nomFamille: 'Exemple' }, texte: [s1, s2], lancer });
+    assert.equal(r.ok ? null : r.raison, 'citation_introuvable');
+  });
+
+  it('citationRetrouvee : guillemets et points de suspension unifiés', () => {
+    const cit = 'Elle a dit "nous serons là..." devant la presse';
+    for (const t of ['Hier, elle a dit «nous serons là…» devant la presse.', 'Hier, elle a dit “nous serons là...” devant la presse.', 'Hier, elle a dit ″nous serons là…″ devant la presse.']) {
+      assert.ok(citationRetrouvee(cit, t), t);
+    }
+    assert.ok(citationRetrouvee('Elle a dit «nous serons là…» devant la presse', 'Hier, elle a dit "nous serons là..." devant la presse.'));
+    assert.ok(!citationRetrouvee('Elle a dit "nous serons ici" devant la presse', 'Hier, elle a dit «nous serons là» devant la presse.'));
   });
 });
