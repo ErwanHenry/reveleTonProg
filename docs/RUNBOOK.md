@@ -1115,6 +1115,8 @@ Faite par la session principale, jamais par l'exécuteur de la phase. Avant chaq
 9. Au moins deux passages à blanc, lus avec Erwan : alerte `pret_a_blanc`, rapport, diff du commit local dans `~/.cache/rtp/veille/auto`.
 10. En dernier, avec l'accord d'Erwan : `touch ~/.config/rtp/auto-actif`, puis `npm run veille -- auto --reprendre` (le jeu vu à blanc est retraité et publié). Après le premier push, vérifier `gh run list --status waiting` (le déploiement GitHub ne doit pas rester en attente d'approbation sans raison).
 
+**Mise en service faite le 2026-12-02** (accord d'Erwan : « Oui, active-le ») : étapes 1 à 5 le 2026-11-28 (clé automatique, script serveur `auto-v1`, ligne `--auto`, `restreint=oui`), clé de déploiement GitHub `rtp-push-auto` en écriture (`push : ok`), jeton de l'agent (`agent : ok`), planification 8 h et 19 h, deux passages à blanc lus avec Erwan, marqueur `auto-actif` posé le 2026-12-02 à 23:07 (heure de Paris), puis `--reprendre` : `rien_a_faire (publier)`, le jeu courant ayant été mis en ligne à la main (PR ErwanHenry/reveleTonProg#24).
+
 Après un échec de mise en ligne d'un commit déjà poussé, la garde `main_non_deploye` bloque l'automate : faire d'abord la mise en ligne manuelle `deploy:local`.
 
 Ne jamais réinstaller un script serveur sans le marqueur `# rtp-capacite: auto-v1` tant qu'une ligne `--auto` existe dans `authorized_keys` ; l'installateur le refuse et `--verifier` le signale.
