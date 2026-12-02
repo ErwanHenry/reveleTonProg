@@ -151,10 +151,12 @@ Cas particulier : la page de programme du Mouvement écologiste indépendant (Er
 Règle commune, appliquée dans le même ordre à tous les candidats :
 
 - au plus **2 mesures** par candidat et par thème ;
-- les mesures « les plus centrales du thème dans la source » : d’abord celles que la source met elle-même en avant sur le thème (titre de section, première puce, élément en gras ou en titre) ; s’il y en a plus de deux, les deux premières dans l’ordre de la source ;
+- les mesures « les plus centrales du thème dans la source » : d’abord celles que la source met elle-même en avant sur le thème (titre de section, le titre d’un chapitre comptant comme titre de section, première puce, élément en gras ou en titre) ; s’il y en a plus de deux, les deux premières dans l’ordre de la source ;
 - jamais selon le caractère frappant, polémique ou facile à expliquer d’une mesure ;
 - une seule mesure suffit quand la source n’en énonce qu’une ;
 - les candidats sont traités dans l’ordre alphabétique de leur nom de tri, jamais selon l’état d’avancement de leur programme.
+
+Application du 2026-12-02, décision d’Erwan Henry (« 122 + 124 (prevention) ») : sur le thème santé, Dominique de Villepin a pour mesures les propositions 122 et 124 du chapitre 13 de son programme. Le titre de ce chapitre, « La santé en partage : engager la révolution de la prévention », met la prévention en avant : la proposition 124 (« Placer la prévention au cœur du système de santé », dépenses de prévention accrues de 50 % sur le quinquennat) remplace donc la 123 (parcours coordonnés de soins pour les maladies chroniques), qui n’était retenue que par l’ordre de la source.
 
 ## Écart entre la description du jeu de données et le fichier
 
