@@ -1,0 +1,16 @@
+version_schema: 1
+id: dominique-de-villepin-programme-chapitre-13
+type: programme
+auteur: candidat
+candidats:
+  - dominique-de-villepin
+titre: "Dominique de Villepin, Réussir à nouveau, chapitre 13 : La santé en partage : engager la révolution de la prévention"
+url: https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-13.html
+date_publication: 2026-11
+date_consultation: 2026-12-01
+archive:
+  extrait: archives/dominique-de-villepin/5cfdfd5e7f6e.txt
+  sha256: 5cfdfd5e7f6e19d3b3445f3da5e40fc90fa359d3afd7fe66507802d754e38388
+  capture_le: 2026-12-01T22:35:37+01:00
+  wayback_url: https://web.archive.org/web/20261128221244/https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-13.html
+  binaire_sha256: a8715bb7dbbedf1350a09974290763e3f74bc561797d964ac9115555a1381ed5

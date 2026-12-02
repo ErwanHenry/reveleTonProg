@@ -1,0 +1,16 @@
+version_schema: 1
+id: dominique-de-villepin-programme-chapitre-22
+type: programme
+auteur: candidat
+candidats:
+  - dominique-de-villepin
+titre: "Dominique de Villepin, Réussir à nouveau, chapitre 22 : Et si on redescendait sur Terre ?"
+url: https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-22.html
+date_publication: 2026-11
+date_consultation: 2026-12-01
+archive:
+  extrait: archives/dominique-de-villepin/53bd3e914787.txt
+  sha256: 53bd3e914787d6585c4a7b2b95ba3c060ce094e45f080cc8eed63a212578b02a
+  capture_le: 2026-12-01T22:38:49+01:00
+  wayback_url: https://web.archive.org/web/20261128221245/https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-22.html
+  binaire_sha256: 11d348508ba0de139f6390658192166dd6c645ef7c53acaa5a7613a8affccf5d

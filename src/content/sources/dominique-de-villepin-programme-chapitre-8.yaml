@@ -1,0 +1,16 @@
+version_schema: 1
+id: dominique-de-villepin-programme-chapitre-8
+type: programme
+auteur: candidat
+candidats:
+  - dominique-de-villepin
+titre: "Dominique de Villepin, Réussir à nouveau, chapitre 8 : La démocratie de consentement"
+url: https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-8.html
+date_publication: 2026-11
+date_consultation: 2026-12-01
+archive:
+  extrait: archives/dominique-de-villepin/564bcf4e0071.txt
+  sha256: 564bcf4e00717fd7ad8a7094f457f42133ca08c640e48de412b51a663f273da5
+  capture_le: 2026-12-01T22:36:38+01:00
+  wayback_url: https://web.archive.org/web/20261128221244/https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-8.html
+  binaire_sha256: 2069b08d4680ea08dbed569b611bacafbf101a02c8982c897da105c0d22087d7

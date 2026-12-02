@@ -1,0 +1,16 @@
+version_schema: 1
+id: dominique-de-villepin-programme-chapitre-11
+type: programme
+auteur: candidat
+candidats:
+  - dominique-de-villepin
+titre: "Dominique de Villepin, Réussir à nouveau, chapitre 11 : Protégeons les Français, portons la voix de la France au service d'un ordre mondial multilatéral"
+url: https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-11.html
+date_publication: 2026-11
+date_consultation: 2026-12-01
+archive:
+  extrait: archives/dominique-de-villepin/2e183ee02f9e.txt
+  sha256: 2e183ee02f9ed95b6d3338ae6e195227bd57344a491827e016881cdd3088b730
+  capture_le: 2026-12-01T22:37:19+01:00
+  wayback_url: https://web.archive.org/web/20261128221244/https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-11.html
+  binaire_sha256: da4a37f2cc766d296d136204e66e7c5ce5d26ddbae9d10cbab1973101dcf8ee8

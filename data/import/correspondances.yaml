@@ -51,6 +51,7 @@ correspondances:
     prenom: François
     nom: Ruffin
     nom_tri: Ruffin
+    motif: retrait
     type_source_statut: presse
   cazeneuve:
     id: bernard-cazeneuve

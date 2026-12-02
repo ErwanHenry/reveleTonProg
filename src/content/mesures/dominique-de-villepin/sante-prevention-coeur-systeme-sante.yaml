@@ -1,0 +1,22 @@
+version_schema: 1
+id: dominique-de-villepin/sante-prevention-coeur-systeme-sante
+candidat: dominique-de-villepin
+theme: sante
+sous_theme: prevention
+titre: "Prévention au cœur du système de santé, avec des dépenses de prévention accrues de 50 % sur le quinquennat"
+texte_source: >-
+  Placer la prévention au cœur du système de santé en accroissant de 50 % le montant des dépenses qui y sont consacrées au cours du quinquennat, en instaurant des rendez-vous de prévention selon les âges et les situations, en organisant de grandes campagnes d’information sur le tabac, l’alcool, les addictions, les maladies cardiovasculaires, les cancers, les maladies neurodégénératives, la santé mentale, la santé maternelle et infantile, les risques liés au froid et à la chaleur, et en renforçant les interdictions de publicité notamment en matière d’alimentation.
+source: dominique-de-villepin-programme-chapitre-13
+source_localisation: "programme Réussir à nouveau, chapitre La santé en partage : engager la révolution de la prévention, deuxième axe, proposition 124"
+redactions:
+  resume: >-
+    Dominique de Villepin veut placer la prévention au cœur du système de santé et accroître de 50 % les dépenses de prévention durant le quinquennat.
+  detaille: >-
+    Dans le chapitre santé de son programme Réussir à nouveau, Dominique de Villepin propose de placer la prévention au cœur du système de santé. Il veut accroître de 50 % le montant des dépenses consacrées à la prévention au cours du quinquennat. Il propose aussi d'instaurer des rendez-vous de prévention selon les âges et les situations, et d'organiser de grandes campagnes d'information sur le tabac, l'alcool, les addictions, les maladies cardiovasculaires, les cancers, les maladies neurodégénératives, la santé mentale, la santé maternelle et infantile, ainsi que sur les risques liés au froid et à la chaleur. Il veut également renforcer les interdictions de publicité, notamment en matière d'alimentation. Le texte ne précise ni le montant actuel de ces dépenses, ni le financement de la hausse, ni le contenu des rendez-vous de prévention.
+  enfant: >-
+    Dominique de Villepin veut mettre la [[prévention]] au cœur de la santé. Il veut y mettre 50 % d'argent en plus. Chacun aurait des rendez-vous de prévention selon son âge. De grandes campagnes parleraient du tabac, de l'alcool ou des cancers. La publicité serait plus limitée, surtout pour la nourriture. Le texte ne dit pas combien cela coûterait.
+  aine: >-
+    Dans le chapitre santé de son programme Réussir à nouveau, Dominique de Villepin propose de placer la prévention au cœur du système de santé, en accroissant de 50 % les dépenses qui y sont consacrées au cours du quinquennat. Il prévoit des rendez-vous de prévention selon les âges et les situations, de grandes campagnes d'information, notamment sur le tabac, l'alcool, les cancers et la santé mentale, ainsi que des interdictions de publicité renforcées, en particulier pour l'alimentation. Le texte ne précise ni le montant actuel de ces dépenses, ni le financement de la hausse.
+statut_relecture: publie
+relecteur: l'agent d'IA Claude
+date_relecture: 2026-12-02

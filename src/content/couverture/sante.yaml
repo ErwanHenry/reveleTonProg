@@ -160,6 +160,10 @@ cases:
     etat: mesures
     verifie_le: 2026-11-17
     verifie_par: l'agent d'IA Claude
+  - candidat: dominique-de-villepin
+    etat: mesures
+    verifie_le: 2026-12-02
+    verifie_par: l'agent d'IA Claude
   - candidat: eric-zemmour
     etat: mesures
     verifie_le: 2026-11-17

@@ -1,6 +1,6 @@
 # Couverture des thèmes par les sources primaires
 
-Mesure du **2026-11-03** — Claude (agent), à relire par Erwan Henry. Données : [`data/couverture-themes.yaml`](../data/couverture-themes.yaml), recalculées par `scripts/couverture-scan.ts --check-data`. Contenu publié sous Licence Ouverte 2.0 (voir [LICENSE](../LICENSE)).
+Mesure du **2026-11-03** — Claude (agent), à relire par Erwan Henry. Données : [`data/couverture-themes.yaml`](../data/couverture-themes.yaml), recalculées par `scripts/couverture-scan.ts --check-data`. Contenu publié sous Licence Ouverte 2.0 (voir [LICENSE](../LICENSE)). Mise à jour du 2026-12-01 : ligne de François Ruffin retirée (renoncement du 2026-11-21, hors du périmètre), ligne de Dominique de Villepin ajoutée après lecture en direct de ses sources primaires le 2026-12-01 ; les autres lignes restent celles de la mesure du 2026-11-03.
 
 Ce document explique comment les trois thèmes pilotes du site ont été choisis (exigence CONT-04). Il mesure la **couverture des thèmes par les documents de programme des candidats**, pas la qualité, la faisabilité ni l’intérêt des programmes. Il est repris par la page « Méthode » du site.
 
@@ -8,7 +8,7 @@ Ce document explique comment les trois thèmes pilotes du site ont été choisis
 
 1. **Périmètre.** Les 38 candidats dont le dernier statut est « déclaré » ou « primaire », rangés par nom de tri (collation française). Les personnes qui ont renoncé ou qui sont seulement pressenties n’en font pas partie.
 2. **Sources admises.** Le programme du candidat, son site de campagne, le site de son parti, ses discours, tribunes et dépôts au Conseil constitutionnel. Jamais la presse, les comparateurs et agrégateurs, Wikipédia, data.gouv.fr, ni les contributions de soutiens, ni les programmes d’élections précédentes. Les documents d’un parti sont comptés comme tels (`parti_du_candidat`), pas comme des paroles du candidat.
-3. **Lecture en direct.** Toutes les adresses ont été relues en direct le 2026-11-03. L’estimation de recherche faite avant (même date) n’est pas reprise : elle servait de piste. Chaque document de programme lu est archivé : l’extrait texte et son empreinte sha256 sont dans le dépôt public, le fichier d’origine dans un dépôt privé.
+3. **Lecture en direct.** Toutes les adresses ont été relues en direct le 2026-11-03, sauf celles de Dominique de Villepin, lues le 2026-12-01 (mise à jour du 2026-12-01). L’estimation de recherche faite avant (même date) n’est pas reprise : elle servait de piste. Chaque document de programme lu est archivé : l’extrait texte et son empreinte sha256 sont dans le dépôt public, le fichier d’origine dans un dépôt privé.
 4. **Outil et lecture humaine.** Le scanner (`scripts/couverture-scan.ts`) repère, pour chaque thème, les passages qui contiennent des mots-clés du thème. Ces repérages sont des pistes : chaque passage est relu avant de classer la case, et une note d’une ligne dit quelle section, combien d’énoncés, quelle source.
 5. **Niveaux de couverture.** Un énoncé de position est une phrase ou une puce par laquelle le candidat s’engage à faire, changer, garder ou refuser quelque chose ; une formule de politesse ou un mot isolé n’en est pas un.
 
@@ -76,8 +76,8 @@ Thèmes dans l’ordre du cahier des charges : Lo Logement, Éc École, Re Retra
 | 33 | Teddy Riner | aucun site | × | × | × | × | × | × | × | × | × | × |
 | 34 | Erwan Rohou | ok | ● | ◐ | ● | ◐ | ◐ | ● | ● | ◐ | ● | ● |
 | 35 | Fabien Roussel | ok | ● | ● | ● | ● | ● | ● | ● | ● | ● | ◐ |
-| 36 | François Ruffin | ok | ● | ● | ◐ | ◐ | ◐ | ● | ● | ● | ● | ● |
-| 37 | Marine Tondelier | partiel | ● | ● | ◐ | ● | ● | ● | ● | ● | ● | ◐ |
+| 36 | Marine Tondelier | partiel | ● | ● | ◐ | ● | ● | ● | ● | ● | ● | ◐ |
+| 37 | Dominique de Villepin | ok | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
 | 38 | Éric Zemmour | ok | ◐ | ● | ○ | ◐ | ◐ | ◐ | ◐ | ● | ● | ○ |
 
 ## Comptage par thème
@@ -88,14 +88,14 @@ Une **position** est une case « fort » ou « partiel » ; « silence », « au
 |---:|---|---:|---:|---:|---:|---:|---:|:-:|
 | 1 | Travail (`travail`) | 27 | 21 | 6 | 3 | 8 | 0 |  |
 | 2 | Europe et monde (`europe-et-monde`) | 27 | 21 | 6 | 3 | 8 | 0 |  |
-| 3 | Santé (`sante`) | 27 | 15 | 12 | 3 | 8 | 0 | oui |
+| 3 | Santé (`sante`) | 27 | 16 | 11 | 3 | 8 | 0 | oui |
 | 4 | Institutions (`institutions`) | 26 | 22 | 4 | 4 | 8 | 0 |  |
 | 5 | École (`ecole`) | 26 | 17 | 9 | 4 | 8 | 0 |  |
 | 6 | Climat (`climat`) | 25 | 18 | 7 | 5 | 8 | 0 |  |
-| 7 | Sécurité (`securite`) | 24 | 19 | 5 | 6 | 8 | 0 |  |
+| 7 | Sécurité (`securite`) | 24 | 20 | 4 | 6 | 8 | 0 |  |
 | 8 | Impôts (`impots`) | 23 | 19 | 4 | 7 | 8 | 0 |  |
 | 9 | Logement (`logement`) | 22 | 13 | 9 | 8 | 8 | 0 | oui |
-| 10 | Retraites (`retraites`) | 21 | 13 | 8 | 9 | 8 | 0 | oui |
+| 10 | Retraites (`retraites`) | 21 | 14 | 7 | 9 | 8 | 0 | oui |
 
 Les dix thèmes sont séparés par 6 position(s) seulement (de 21 à 27 sur 38 candidats) ; 8 candidats sur 38 n’ont aucun document lisible (accès « aucun site »), donc aucune position sur aucun des 10 thèmes. L’ordre fin du classement est donc dans la marge d’erreur de la mesure, d’où la règle ci-dessous.
 
@@ -104,6 +104,7 @@ Les dix thèmes sont séparés par 6 position(s) seulement (de 21 à 27 sur 38 c
 Règle fixée avant la mesure : on retient les trois thèmes que les sources primaires des candidats couvrent le mieux ; les thèmes à égalité (à 2 candidats près, la marge d’erreur de la mesure) sont départagés en faveur des thèmes prioritaires pour les lecteurs âgés (retraites, santé, logement). Le calcul est fait par le code (`classer` dans `scripts/lib/couverture.ts`), pas à la main :
 
 - Mesure du 2026-11-03 sur 38 candidats, 10 thèmes.
+- Mise à jour du 2026-12-01 : François Ruffin sorti du périmètre, Dominique de Villepin ajouté (sources lues le 2026-12-01) ; toujours 38 candidats, mêmes trois thèmes retenus.
 - Une position est une case « fort » ou « partiel » : « silence », « aucun » et « inaccessible » ne comptent jamais.
 - Classement : positions décroissantes, puis nombre de cases « fort » décroissant, puis ordre de la spec.
 - Règle des trois thèmes : un écart de 2 candidats au plus = égalité (marge d’erreur de la mesure).
@@ -151,12 +152,14 @@ Cas particulier : la page de programme du Mouvement écologiste indépendant (Er
 Règle commune, appliquée dans le même ordre à tous les candidats :
 
 - au plus **2 mesures** par candidat et par thème ;
-- les mesures « les plus centrales du thème dans la source » : d’abord celles que la source met elle-même en avant sur le thème (titre de section, première puce, élément en gras ou en titre) ; s’il y en a plus de deux, les deux premières dans l’ordre de la source ;
+- les mesures « les plus centrales du thème dans la source » : d’abord celles que la source met elle-même en avant sur le thème (titre de section, le titre d’un chapitre comptant comme titre de section, première puce, élément en gras ou en titre) ; s’il y en a plus de deux, les deux premières dans l’ordre de la source ;
 - jamais selon le caractère frappant, polémique ou facile à expliquer d’une mesure ;
 - une seule mesure suffit quand la source n’en énonce qu’une ;
 - les candidats sont traités dans l’ordre alphabétique de leur nom de tri, jamais selon l’état d’avancement de leur programme.
 
+Application du 2026-12-02, décision d’Erwan Henry (« 122 + 124 (prevention) ») : sur le thème santé, Dominique de Villepin a pour mesures les propositions 122 et 124 du chapitre 13 de son programme. Le titre de ce chapitre, « La santé en partage : engager la révolution de la prévention », met la prévention en avant : la proposition 124 (« Placer la prévention au cœur du système de santé », dépenses de prévention accrues de 50 % sur le quinquennat) remplace donc la 123 (parcours coordonnés de soins pour les maladies chroniques), qui n’était retenue que par l’ordre de la source.
+
 ## Écart entre la description du jeu de données et le fichier
 
-La description du jeu data.gouv.fr « statuts sourcés » annonce 51 personnes ; le fichier du 01/11/2026 en contient 61 (statuts : 38 « declare », 18 « renonce », 5 « pressenti »). Cet écart est constaté, pas expliqué. Le périmètre de cette mesure est calculé à partir des fiches (38 lignes), jamais à partir de la description.
+La description du jeu data.gouv.fr « statuts sourcés » annonce 51 personnes ; le fichier daté du 01/11/2026 (version récupérée le 2026-12-01, empreinte 495b41e8…) en contient 61 (statuts : 38 « declare », 19 « renonce », 4 « pressenti »). Cet écart est constaté, pas expliqué. Le périmètre de cette mesure est calculé à partir des fiches (38 lignes), jamais à partir de la description.
 

@@ -23,3 +23,15 @@ statuts:
     statut_relecture: relu
     relecteur: l'agent d'IA Claude
     date_relecture: 2026-11-17
+  - code: renonce
+    motif: retrait
+    date: 2026-11-21
+    source:
+      type: presse
+      titre: LCP — François Ruffin se retire de la présidentielle 2027 sans soutenir aucun des candidats de gauche encore en lice
+      url: https://lcp.fr/actualites/francois-ruffin-se-retire-de-la-presidentielle-2027-sans-soutenir-aucun-des-candidats-de
+      date_publication: 2026-11-21
+      date_consultation: 2026-11-24
+    statut_relecture: relu
+    relecteur: l'agent d'IA Claude
+    date_relecture: 2026-12-01

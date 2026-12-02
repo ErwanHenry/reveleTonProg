@@ -1,5 +1,5 @@
 version: 1
-mesure_le: 2026-11-03
+mesure_le: 2026-11-03 # mesure d'origine ; mise à jour du 2026-12-01 : ligne francois-ruffin retirée (renoncement), ligne dominique-de-villepin ajoutée, sources lues le 2026-12-01
 mesure_par: Claude (agent), à relire par Erwan Henry
 regle:
   marge_egalite: 2
@@ -1662,59 +1662,6 @@ candidats:
       institutions:
         niveau: partiel
         note: cahier « Handicap » (inscrire l’accessibilité dans la Constitution) et cahier « Logement » (inscrire le droit au logement dans la Constitution) ; 2 énoncés ; rien sur le mode de scrutin, le Parlement ni les mandats dans les sources lues
-  - id: francois-ruffin
-    acces: ok
-    urls_bloquees: []
-    sources:
-      - francois-ruffin-livret-campagne
-      - francois-ruffin-statut-travailleurs-essentiels
-      - francois-ruffin-livret-probite
-      - francois-ruffin-livret-travaillisme-ecologique
-      - francois-ruffin-livret-logement
-      - francois-ruffin-livret-industrie
-      - francois-ruffin-livret-education
-      - francois-ruffin-plan-redressement
-      - francois-ruffin-plan-urgence-climat
-    urls_consultees:
-      - "https://ruffin2027.fr/ (lien du jeu de données : redirige vers https://nouspresident.fr/, site de campagne)"
-      - "https://nouspresident.fr/notre-programme/ (index : 8 cahiers de campagne et 3 plans d’action, lu, non archivé)"
-      - https://nouspresident.fr/cahiers-de-campagne/ et https://nouspresident.fr/nos-plans-daction/ (index des cahiers et des plans, lus)
-      - https://nouspresident.fr/statut-travailleurs-essentiels/ (cahier 1, archivé)
-      - https://nouspresident.fr/wp-content/uploads/2026/04/Debout-Livret-Campagne_Web.pdf, 2026/07/Debout-Livret-Probite-Web-2_compressed.pdf, 2026/09/Livret-Campagne-5-Travaillisme-Ecologique-VDEF.pdf, 2026/09/CC_Logement.pdf, 2026/10/Debout-Livret-Campagne-7-Industrie-Vweb.pdf, 2026/10/Debout-Livret-Campagne-8-Education.pdf (cahiers de campagne, archivés)
-      - https://nouspresident.fr/wp-content/uploads/2026/10/Plan-de-redressement-2026-mise-en-page.pdf et Plan_Urgence_Climat_VF.pdf (plans d’action, archivés)
-      - "https://nouspresident.fr/wp-content/uploads/2026/07/Debout-Livret-Campagne-Loisirs-vdef-Web.pdf, 2026/10/Debout-Livret-Campagne-Agriculture-vWeb.pdf, 2026/10/PA_Data_CENTERS_V2.pdf (cahiers loisirs et agriculture, plan data centers : aucun thème de la spec, non archivés)"
-      - https://debout.fr/notre-manifeste/ (manifeste fondateur du parti Debout !, principes généraux, lu, non archivé)
-    cellules:
-      logement:
-        niveau: fort
-        note: "cahier « Logement » (64 pages, plan « faire sauter le verrou » : encadrement des loyers, production, rénovation) et plan de redressement (rénovation de 3 millions de logements)"
-      ecole:
-        niveau: fort
-        note: "cahier « Éducation » (52 pages, « une école de tous les savoirs » : savoirs pratiques au collège, voie professionnelle revalorisée, fin de Parcoursup, enseignants reconnus)"
-      retraites:
-        niveau: partiel
-        note: "cahier « statut des travailleurs essentiels » : « une retraite avancée » et trimestres supplémentaires pour les métiers pénibles (aussi dans le cahier Travaillisme écologique) ; 2 énoncés, pas de section retraites"
-      sante:
-        niveau: partiel
-        note: "plan Urgence climat : prise en charge à 100 % des séances de soutien psychologique pour les zones sinistrées ; cahier Industrie : pôle public du médicament ; cahier Éducation : infirmiers et psychologues dans les établissements ; énoncés rattachés à d’autres thèmes, pas de section santé"
-      securite:
-        niveau: partiel
-        note: "plan Urgence climat : moyens des pompiers et de la sécurité civile, 16 Canadair ; rien sur la police ni la justice pénale dans les 9 sources lues"
-      climat:
-        niveau: fort
-        note: cahier « Travaillisme écologique » (68 pages), plan Urgence climat (16 pages) et plan de redressement (dividende climatique)
-      travail:
-        niveau: fort
-        note: cahier « statut des travailleurs essentiels » et livret de campagne (salaires, carrières, horaires), cahier Travaillisme écologique (statut, pénibilité) ; plus de 20 engagements
-      impots:
-        niveau: fort
-        note: "plan de redressement (60 pages) : taxe Zucman, imposition des grandes successions, dividende climatique, retour sur les baisses de prélèvements"
-      europe-et-monde:
-        niveau: fort
-        note: "cahier Industrie : 100 produits stratégiques à relocaliser, barrières douanières, taxes aux frontières, quotas d’importation, « Buy French Act »"
-      institutions:
-        niveau: fort
-        note: "cahier « Probité » (60 pages, loi de séparation de l’argent et de l’État) : suppression de la Cour de justice de la République, fin du cumul des mandats exécutifs locaux, statut du Président de la République"
   - id: marine-tondelier
     acces: partiel
     urls_bloquees:
@@ -1766,6 +1713,57 @@ candidats:
       institutions:
         niveau: partiel
         note: "livret « Enfance » : Assemblée nationale des enfants, enfance « priorité institutionnelle » ; livret « Santé reproductive » : droit inscrit dans la Constitution rendu accessible ; 2 énoncés ; source bloquée non lue : https://lesecologistes.fr/document/3N4JsAEmq6vsx42IITGNZa/vdef-programme-1.pdf"
+  - id: dominique-de-villepin
+    acces: ok
+    urls_bloquees: []
+    sources:
+      - dominique-de-villepin-programme-reussir-a-nouveau
+      - dominique-de-villepin-programme-chapitre-1
+      - dominique-de-villepin-programme-chapitre-7
+      - dominique-de-villepin-programme-chapitre-8
+      - dominique-de-villepin-programme-chapitre-10
+      - dominique-de-villepin-programme-chapitre-11
+      - dominique-de-villepin-programme-chapitre-12
+      - dominique-de-villepin-programme-chapitre-13
+      - dominique-de-villepin-programme-chapitre-16
+      - dominique-de-villepin-programme-chapitre-20
+      - dominique-de-villepin-programme-chapitre-22
+    urls_consultees:
+      - "https://www.lafrancehumaniste.fr/ (lien du jeu de données : redirige vers https://lafrancehumaniste.fr/, site du mouvement La France humaniste, « Dominique de Villepin est candidat »)"
+      - "https://lafrancehumaniste.fr/programme/reussir-a-nouveau/ (programme « Réussir à nouveau », 258 propositions en 25 chapitres, index et liste par thématique, archivé)"
+      - "https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-13.html (chapitre 13 « La santé en partage : engager la révolution de la prévention », archivé ; chapitres 1, 7, 8, 10, 11, 12, 16, 20 et 22 archivés de même)"
+      - "https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-5.html (chapitre 5 « Au nom de la règle commune », dont le passage à neuf impôts, lu, non archivé ; idem chapitre 15 « Une politique des âges de la vie », santé mentale des jeunes, grand âge et soins palliatifs)"
+    cellules:
+      logement:
+        niveau: fort
+        note: "chapitre 12 « Rendre aux Français le pouvoir de vivre », partie « Le logement » : 5 propositions (500 000 logements par an, logement social coopératif, taxe sur le foncier nu, Banque publique du logement, Garantie Locative Universelle)"
+      ecole:
+        niveau: fort
+        note: "chapitre 20 « Deuxième fondation de l'avenir : l'éducation et la démocratie des savoirs » : 18 propositions en quatre axes (budget de l'éducation sanctuarisé, revalorisation des métiers pédagogiques, égalité des chances)"
+      retraites:
+        niveau: fort
+        note: "chapitre 16, partie « Un pacte générationnel équilibré et ouvert sur les retraites » : méthode sur un an avec référendum en avril 2028, système à trois étages dont un étage par points ; plus de 3 énoncés"
+      sante:
+        niveau: fort
+        note: "chapitre 13 « La santé en partage : engager la révolution de la prévention » : 8 propositions en trois axes (accès aux soins, prévention, structures) ; chapitre 15 lu (santé mentale des jeunes, soins palliatifs)"
+      securite:
+        niveau: fort
+        note: "chapitre 7 « Mettre en sécurité et exercer l'autorité de l'État » : 8 propositions (narcotrafic, violences faites aux femmes et aux enfants, délinquance du quotidien)"
+      climat:
+        niveau: fort
+        note: "chapitre 1, partie « dette fossile » (prix du carbone, neutralité carbone dans la Constitution, électricité décarbonée) et chapitre 22 « Et si on redescendait sur Terre ? L'écologie et l'économie réconciliées » (17 propositions)"
+      travail:
+        niveau: fort
+        note: "chapitre 16 « La démocratie du travail » (Charte des droits sociaux, principe de syndicalisation, sièges des salariés dans les conseils d'administration) et chapitre 12, partie « Améliorer les salaires » ; plus de 3 énoncés"
+      impots:
+        niveau: fort
+        note: "pas de section dédiée dans les chapitres archivés ; chapitre 1, partie « dette d'inégalité » (réforme des successions, rétablissement de l'impôt sur la fortune), chapitre 12 (bascule de cotisations vers la CSG, taxe sur le foncier nu), chapitre 16 (CSG sur les tokens d'IA) ; chapitre 5 lu (neuf impôts)"
+      europe-et-monde:
+        niveau: fort
+        note: "chapitre 10 « Retrouvons notre levier d'Archimède européen ! » (6 propositions : Pacte de souveraineté européen, pilier européen de l'OTAN) et chapitre 11 sur l'ordre mondial multilatéral (12 propositions)"
+      institutions:
+        niveau: fort
+        note: "chapitre 8 « La démocratie de consentement » : 8 propositions (référendum citoyen, droit de vote à 16 ans, vote obligatoire sans sanction et vote blanc reconnu)"
   - id: eric-zemmour
     acces: ok
     urls_bloquees: []
