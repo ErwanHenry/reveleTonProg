@@ -1731,7 +1731,7 @@ candidats:
     urls_consultees:
       - "https://www.lafrancehumaniste.fr/ (lien du jeu de données : redirige vers https://lafrancehumaniste.fr/, site du mouvement La France humaniste, « Dominique de Villepin est candidat »)"
       - "https://lafrancehumaniste.fr/programme/reussir-a-nouveau/ (programme « Réussir à nouveau », 258 propositions en 25 chapitres, index et liste par thématique, archivé)"
-      - "https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-13.html (chapitre 13 « La santé en partage », archivé ; chapitres 1, 7, 8, 10, 11, 12, 16, 20 et 22 archivés de même)"
+      - "https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-13.html (chapitre 13 « La santé en partage : engager la révolution de la prévention », archivé ; chapitres 1, 7, 8, 10, 11, 12, 16, 20 et 22 archivés de même)"
       - "https://lafrancehumaniste.fr/programme/reussir-a-nouveau/chapitre-5.html (chapitre 5 « Au nom de la règle commune », dont le passage à neuf impôts, lu, non archivé ; idem chapitre 15 « Une politique des âges de la vie », santé mentale des jeunes, grand âge et soins palliatifs)"
     cellules:
       logement:
@@ -1739,7 +1739,7 @@ candidats:
         note: "chapitre 12 « Rendre aux Français le pouvoir de vivre », partie « Le logement » : 5 propositions (500 000 logements par an, logement social coopératif, taxe sur le foncier nu, Banque publique du logement, Garantie Locative Universelle)"
       ecole:
         niveau: fort
-        note: "chapitre 20 « l'éducation et la démocratie des savoirs » : 18 propositions en quatre axes (budget de l'éducation sanctuarisé, revalorisation des métiers pédagogiques, égalité des chances)"
+        note: "chapitre 20 « Deuxième fondation de l'avenir : l'éducation et la démocratie des savoirs » : 18 propositions en quatre axes (budget de l'éducation sanctuarisé, revalorisation des métiers pédagogiques, égalité des chances)"
       retraites:
         niveau: fort
         note: "chapitre 16, partie « Un pacte générationnel équilibré et ouvert sur les retraites » : méthode sur un an avec référendum en avril 2028, système à trois étages dont un étage par points ; plus de 3 énoncés"
