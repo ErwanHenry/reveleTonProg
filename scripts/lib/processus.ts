@@ -13,8 +13,16 @@ export interface Lancement {
   entree?: string;
   delaiMs: number;
   libelle: string;
-  /** Sorties héritées (affichées en direct) : pour les étapes longues dont Erwan lit la sortie. */
+  /**
+   * Sorties héritées (affichées en direct, jamais capturées) : garde la priorité sur `copier`, parce que
+   * deploiement/agent.ts a besoin du terminal pour la phrase de passe.
+   */
   heriter?: boolean;
+  /**
+   * Sorties capturées comme en pipe ET recopiées en direct sur process.stdout / process.stderr au fil des données :
+   * pour les étapes longues dont Erwan lit la sortie et dont ci:local doit garder la sortie (quick 261203-jlz).
+   */
+  copier?: boolean;
   /**
    * Nouvelle session et nouveau groupe de processus (setsid) : le processus n'a plus de terminal de contrôle, les
    * signaux du terminal (Ctrl-C) ne l'atteignent pas, et tout son groupe est tué dès qu'il se termine, comme à
@@ -122,11 +130,14 @@ export const lancer: Lanceur = (l) =>
 
     enfant.stdout?.setEncoding('utf8');
     enfant.stderr?.setEncoding('utf8');
+    const copier = l.copier === true && l.heriter !== true;
     enfant.stdout?.on('data', (d: string) => {
       stdout = garderFin(stdout + d);
+      if (copier) process.stdout.write(d);
     });
     enfant.stderr?.on('data', (d: string) => {
       stderr = garderFin(stderr + d);
+      if (copier) process.stderr.write(d);
     });
     enfant.on('error', (e: NodeJS.ErrnoException) => {
       const raison = e.code === 'ENOENT' ? `commande introuvable : ${l.commande} (ENOENT)` : `lancement impossible : ${e.message}`;
