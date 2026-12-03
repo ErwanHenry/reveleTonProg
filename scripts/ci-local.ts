@@ -4,6 +4,7 @@
 // Usage : npm run ci:local [-- --etapes <id,id>] [-- --liste] [-- --aide]
 // Ne pas lancer en même temps qu'un autre build ou npm test dans le même dossier (un verrou l'empêche entre deux
 // ci:local).
+// Sortie d'une étape en échec ou en délai : ~/.cache/rtp/ci/<commit>.<étape>.sortie.txt (quick 261203-jlz).
 // Codes de sortie : 0 vert, 1 une étape en échec, 2 usage ou verrou, 3 aucune étape en échec mais au moins une
 // interrompue par un délai (étape, ou build de test tué par le délai du harnais tests/dist) (quick 261203-jlz).
 import { homedir } from 'node:os';
@@ -135,7 +136,10 @@ async function executerSansCapture(argv: string[], deps: Dependances, ecrire: (l
     if (partiel) ecrire('Exécution partielle (--etapes) : reçu partiel, jamais valide pour un déploiement');
     if (!propreDebut) ecrire('Attention : arbre de travail non propre, aucun reçu ne sera écrit');
 
-    const bilan = await executerEtapes(etapes, { lancer, racine, ecrire });
+    // Sortie des étapes non vertes gardée dès que le commit est lisible, même sur un arbre non propre : c'est un
+    // diagnostic, pas un reçu (quick 261203-jlz).
+    const sorties = /^[0-9a-f]{40}$/.test(head) ? { home, sha: head } : undefined;
+    const bilan = await executerEtapes(etapes, { lancer, racine, ecrire, sorties });
 
     const headFin = (await git(lancer, racine, ['rev-parse', 'HEAD'])).sortie;
     const propreFin = await arbrePropre(lancer, racine);

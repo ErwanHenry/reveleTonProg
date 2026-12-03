@@ -7,7 +7,8 @@
 //   - chaque garde de sécurité arrête la préparation AVANT tout commit (sauf ci_rouge, verrou_pris et ci_inachevee,
 //     qui suivent le commit et précèdent toute publication), avec un code fermé de codes-auto.ts ;
 //   - ci:local est lancé en groupe de processus isolé ; un délai dépassé n'est jamais `ci_rouge` : un seul nouvel
-//     essai plus long, puis arrêt transitoire `ci_inachevee` (quick 261203-0kr) ;
+//     essai plus long, puis arrêt transitoire `ci_inachevee` (quick 261203-0kr). Cela vaut pour le délai de ci:local
+//     comme pour la sortie 3 de ci:local, une étape ou un build de test interrompu par son délai (quick 261203-jlz) ;
 //   - rien n'est deviné : identités par règles fixes, statuts et constats de programme vérifiés par deux agents dont
 //     les citations sont retrouvées par le code, écritures par gabarits, garde de périmètre sur le diff indexé ;
 //   - décision d'Erwan du 2026-12-01 (quick 261201-f0h) : une entrée ou un désistement n'arrête plus jamais
@@ -116,10 +117,11 @@ export function lancementCiLocal(node: string, worktree: string, env: Record<str
 }
 
 /**
- * Issue d'une exécution de ci:local, dans cet ordre : délai dépassé (quel que soit le code), vert (0), verrou (code 2
- * avec le message du verrou ou verrou tenu), interrompue (130 ou 143, ou signal, sans délai dépassé), sinon rouge.
+ * Issue d'une exécution de ci:local, dans cet ordre : délai dépassé (quel que soit le code), vert (0), délai (3 : une
+ * étape ou un build de test interrompu par un délai, quick 261203-jlz), verrou (code 2 avec le message du verrou ou
+ * verrou tenu), interrompue (130 ou 143, ou signal, sans délai dépassé), sinon rouge.
  *
- * Cas 143 sans délai : ci-local ne renvoie de lui-même que 0, 1 ou 2, et 130 ou 143 seulement sur un signal reçu
+ * Cas 143 sans délai : ci-local ne renvoie de lui-même que 0, 1, 2 ou 3, et 130 ou 143 seulement sur un signal reçu
  * (surSignal). Une sortie 143 sans délai de notre côté est donc un arrêt venu d'ailleurs (Erwan, arrêt du système,
  * manque de mémoire), pas un test rouge : `ci_rouge` définitif serait faux et bloquerait jusqu'à `--reprendre`. Pas de
  * nouvel essai immédiat, pour ne pas relancer contre un arrêt voulu ; arrêt transitoire, le passage suivant reprend
@@ -129,6 +131,7 @@ export function lancementCiLocal(node: string, worktree: string, env: Record<str
 export function issueCiLocal(r: Pick<Resultat, 'code' | 'signal' | 'delaiDepasse' | 'stdout' | 'stderr'>, dossierVerrou: string): 'vert' | 'verrou' | 'delai' | 'interrompue' | 'rouge' {
   if (r.delaiDepasse) return 'delai';
   if (r.code === 0) return 'vert';
+  if (r.code === 3) return 'delai';
   if (r.code === 2 && sortieVerrouCi(`${r.stdout}\n${r.stderr}`, dossierVerrou)) return 'verrou';
   if (r.code === 143 || r.code === 130 || r.signal !== null) return 'interrompue';
   return 'rouge';
@@ -299,9 +302,16 @@ async function ciLocalSurCommit(d: DependancesAuto, chemins: ReturnType<typeof c
   if (verrouTenu(chemins.verrouCi)) throw new Arret('verrou_pris', 'ci:local est déjà en cours (verrou tenu)', fiches);
   let ci = await d.lancer(lancementCiLocal(d.node, wt, env, DELAI_CI_MS));
   let issue = issueCiLocal(ci, chemins.verrouCi);
+  /** Une issue 'delai' vient-elle de la sortie 3 de ci:local (étape ou build de test), sans délai dépassé de notre côté ? */
+  const sortie3 = (r: typeof ci): boolean => r.code === 3 && !r.delaiDepasse;
   if (issue === 'delai') {
+    const premiereSortie3 = sortie3(ci);
     // Le Lanceur isolé a déjà tué tout le groupe de la première exécution avant de rendre son résultat.
-    note(`ci:local : délai de ${DELAI_CI_MS / MIN} min dépassé, processus arrêtés, nouvel essai avec ${DELAI_CI_REESSAI_MS / MIN} min`);
+    if (premiereSortie3) {
+      note(`ci:local : une étape ou un build de test a dépassé son délai (sortie 3), processus arrêtés, nouvel essai avec ${DELAI_CI_REESSAI_MS / MIN} min`);
+    } else {
+      note(`ci:local : délai de ${DELAI_CI_MS / MIN} min dépassé, processus arrêtés, nouvel essai avec ${DELAI_CI_REESSAI_MS / MIN} min`);
+    }
     if (verrouTenu(chemins.verrouCi)) throw new Arret('verrou_pris', 'ci:local : verrou tenu par une autre exécution avant le nouvel essai', fiches);
     if (gitWt(['reset', '--hard', '--quiet', sha]).status !== 0) throw new Arret('controle_rouge', 'remise du worktree sur le commit impossible avant le nouvel essai', fiches);
     gitWt(['clean', '-fdq']);
@@ -310,7 +320,10 @@ async function ciLocalSurCommit(d: DependancesAuto, chemins: ReturnType<typeof c
     if (reste.status !== 0 || reste.stdout.trim() !== '' || tete.stdout.trim() !== sha) throw new Arret('controle_rouge', 'worktree non propre ou hors du commit avant le nouvel essai de ci:local', fiches);
     ci = await d.lancer(lancementCiLocal(d.node, wt, env, DELAI_CI_REESSAI_MS));
     issue = issueCiLocal(ci, chemins.verrouCi);
-    if (issue === 'delai') throw new Arret('ci_inachevee', `ci:local : délai dépassé deux fois (${DELAI_CI_MS / MIN} puis ${DELAI_CI_REESSAI_MS / MIN} min)`, fiches);
+    if (issue === 'delai') {
+      const precision = premiereSortie3 || sortie3(ci) ? " (délai de ci:local, d'une étape ou d'un build de test)" : '';
+      throw new Arret('ci_inachevee', `ci:local : délai dépassé deux fois (${DELAI_CI_MS / MIN} puis ${DELAI_CI_REESSAI_MS / MIN} min)${precision}`, fiches);
+    }
   }
   if (issue === 'verrou') throw new Arret('verrou_pris', 'ci:local a trouvé le verrou tenu', fiches);
   if (issue === 'interrompue') throw new Arret('ci_inachevee', `ci:local arrêté de l'extérieur (code ${String(ci.code)}, signal ${String(ci.signal)})`, fiches);

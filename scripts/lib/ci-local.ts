@@ -491,6 +491,70 @@ export async function baseIdsLock(lancer: Lanceur, racine: string): Promise<{ ba
   return { base: p, message: messages.join(' ; ') };
 }
 
+// ---------- sortie gardée d'une étape non verte (quick 261203-jlz) ----------
+
+const ID_ETAPE = /^[a-z0-9-]+$/;
+const LIGNES_GARDEES = 200;
+
+/** ~/.cache/rtp/ci/<commit>.<id>.sortie.txt ; commit de 40 hexadécimaux et identifiant ^[a-z0-9-]+$ seulement. */
+export function cheminSortieEtape(home: string, sha: string, id: string): string {
+  if (!SHA.test(sha)) throw new Error(`commit invalide pour une sortie gardée (40 hexadécimaux attendus) : ${sha}`);
+  if (!ID_ETAPE.test(id)) throw new Error(`identifiant d'étape invalide pour une sortie gardée : ${id}`);
+  return path.join(dossierRecus(home), `${sha}.${id}.sortie.txt`);
+}
+
+const nettoyer = (texte: string): string => texte.replace(ANSI, '').replace(/\r/g, '');
+const LIGNE_REPEREE = new RegExp(`^(${MARQUEUR_DELAI_BUILD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|\\[rtp:duree-build\\]|ℹ (tests|pass|fail|cancelled) |test at )`);
+
+/**
+ * Écrit la sortie d'une étape en échec ou en délai (dossier 0700, fichier 0600, renommage atomique comme ecrireRecu) et
+ * rend son chemin : en-tête, lignes repérées (marqueur, durées des builds, résumé, tests en échec ; 200 au plus), puis
+ * les 200 dernières lignes de stdout et de stderr. Aucun secret : l'environnement d'une étape est la liste blanche
+ * envDeBase (aucun jeton) et gitleaks est lancé avec --redact.
+ */
+export function ecrireSortieEtape(
+  home: string,
+  sha: string,
+  e: { id: string; nomCi: string },
+  x: { resultat: ResultatEtape; dureeMs: number; motif?: string | undefined; stdout: string; stderr: string; date: string },
+): string {
+  const chemin = cheminSortieEtape(home, sha, e.id);
+  const stdout = nettoyer(x.stdout);
+  const stderr = nettoyer(x.stderr);
+  const reperees = `${stdout}\n${stderr}`.split('\n').filter((l) => LIGNE_REPEREE.test(l)).slice(0, LIGNES_GARDEES);
+  const lignes = [
+    `commit : ${sha}`,
+    `étape : ${e.id} (${e.nomCi})`,
+    `résultat : ${x.resultat}`,
+    `durée : ${duree(x.dureeMs)}`,
+    `date : ${x.date}`,
+    ...(x.motif !== undefined && x.motif !== '' ? [`motif : ${x.motif}`] : []),
+    '',
+    `== lignes repérées (${reperees.length})`,
+    ...reperees,
+    '',
+    `== fin de stdout (${LIGNES_GARDEES} dernières lignes au plus)`,
+    ...dernieresLignes(stdout, LIGNES_GARDEES),
+    '',
+    `== fin de stderr (${LIGNES_GARDEES} dernières lignes au plus)`,
+    ...dernieresLignes(stderr, LIGNES_GARDEES),
+    '',
+  ];
+  const dossier = path.dirname(chemin);
+  mkdirSync(dossier, { recursive: true, mode: 0o700 });
+  chmodSync(dossier, 0o700);
+  const provisoire = `${chemin}.${process.pid}.provisoire`;
+  writeFileSync(provisoire, lignes.join('\n'), { mode: 0o600 });
+  chmodSync(provisoire, 0o600);
+  renameSync(provisoire, chemin);
+  return chemin;
+}
+
+/** Supprime la sortie gardée d'une étape (étape repassée au vert sur ce commit). */
+export function supprimerSortieEtape(home: string, sha: string, id: string): void {
+  rmSync(cheminSortieEtape(home, sha, id), { force: true });
+}
+
 // ---------- classement de la sortie de npm test (quick 261203-jlz) ----------
 
 const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
@@ -556,6 +620,8 @@ export interface ContexteExecution {
   lancer: Lanceur;
   racine: string;
   ecrire: (ligne: string) => void;
+  /** Présent : la sortie de toute étape lancée en `echec` ou `delai` est gardée sur disque (quick 261203-jlz). */
+  sorties?: { home: string; sha: string };
 }
 
 export interface BilanExecution {
@@ -586,6 +652,10 @@ export async function executerEtapes(etapes: readonly EtapeLocale[], ctx: Contex
    * Ordre (quick 261203-jlz) : tuée par son délai, `delai` ; code 0, `ok` ; étape test en échec, classerSortieTests ;
    * sinon `echec`. La sortie des étapes longues est affichée en direct ET capturée (copier), jamais héritée seule.
    */
+  /** Dernière étape lancée par lancerEtape : sortie capturée et motif du classement, pour la sortie gardée. */
+  // Lue par une fonction : une affectation faite dans la closure lancerEtape échappe à l'analyse de flux de TypeScript.
+  const derniere: { lancee?: { r: Awaited<ReturnType<Lanceur>>; motif: string | undefined } } = {};
+  const derniereLancee = (): typeof derniere.lancee => derniere.lancee;
   const lancerEtape = async (e: EtapeLocale, commande: string[], details: string[]): Promise<ResultatEtape> => {
     const r = await lancer({
       commande: commande[0] ?? '',
@@ -597,17 +667,21 @@ export async function executerEtapes(etapes: readonly EtapeLocale[], ctx: Contex
       copier: e.heriter === true,
     });
     let resultat: ResultatEtape;
+    let motif: string | undefined;
     if (r.delaiDepasse) {
       resultat = 'delai';
+      motif = `délai de ${Math.round(e.delaiMs / MIN)} min de l'étape dépassé`;
     } else if (r.code === 0) {
       resultat = 'ok';
     } else if (e.id === 'test') {
       const c = classerSortieTests(`${r.stdout}\n${r.stderr}`);
       resultat = c.resultat;
+      motif = c.motif;
       details.push(c.motif);
     } else {
       resultat = 'echec';
     }
+    derniere.lancee = { r, motif };
     if (resultat !== 'ok') {
       if (r.delaiDepasse) ecrire(`    délai de ${Math.round(e.delaiMs / MIN)} min dépassé : processus arrêté`);
       if (e.heriter !== true) for (const l of dernieresLignes(`${r.stdout}\n${r.stderr}`, 40)) ecrire(`    ${l}`);
@@ -617,6 +691,7 @@ export async function executerEtapes(etapes: readonly EtapeLocale[], ctx: Contex
 
   for (const e of etapes) {
     const debut = Date.now();
+    delete derniere.lancee;
     let resultat: ResultatEtape;
     const details: string[] = [];
     let ligne: string | undefined;
@@ -670,6 +745,25 @@ export async function executerEtapes(etapes: readonly EtapeLocale[], ctx: Contex
     const marque = resultat === 'ok' ? '[ok]' : resultat === 'echec' ? '[échec]' : resultat === 'delai' ? '[délai]' : '[non exécutée]';
     ecrire(ligne ?? `${marque} ${e.nomCi} (${duree(ms)})`);
     for (const d of details) ecrire(`    ${d}`);
+    if (ctx.sorties !== undefined) {
+      const { home, sha } = ctx.sorties;
+      if (resultat === 'ok') {
+        supprimerSortieEtape(home, sha, e.id);
+      } else {
+        const lancee = derniereLancee();
+        if (lancee !== undefined && (resultat === 'echec' || resultat === 'delai')) {
+          const chemin = ecrireSortieEtape(home, sha, e, {
+            resultat,
+            dureeMs: ms,
+            motif: lancee.motif,
+            stdout: lancee.r.stdout,
+            stderr: lancee.r.stderr,
+            date: new Date().toISOString(),
+          });
+          ecrire(`    sortie gardée : ${chemin}`);
+        }
+      }
+    }
     bilan.etapes.push({ id: e.id, nomCi: e.nomCi, resultat, duree_ms: ms });
   }
 
