@@ -1073,7 +1073,8 @@ Une alerte (notification macOS et Telegram) contient un libellé fixe, le code, 
 | `controle_rouge` | contrôle du dépôt rouge, ou exception | lire le rapport et le journal |
 | `doute_agent` | constat « programme non publié » non concluant ; un doute sur un statut devient une réserve | lire le rapport local |
 | `source_inaccessible` | source inaccessible (transitoire) | rien, nouvel essai |
-| `ci_rouge` | `ci:local` en échec, rien poussé | lire le rapport |
+| `ci_rouge` | une étape de `ci:local` en échec, rien poussé ; jamais un délai dépassé | lire le rapport |
+| `ci_inachevee` | `ci:local` n'a pas abouti : délai dépassé deux fois, ou arrêt venu de l'extérieur ; rien poussé (transitoire) | rien si isolé ; voir Pannes si répété |
 | `perimetre_ecriture` | une écriture de l'automate sort du périmètre autorisé | lire le diff du commit local |
 | `main_a_avance` | `main` a avancé pendant le passage (transitoire) | rien, nouvel essai |
 | `push_echec` | push refusé (transitoire) | sonde `--sonde-push` |
@@ -1140,6 +1141,7 @@ Tant que la ligne `--auto` n'a pas disparu d'`authorized_keys` (étape 3), ne ja
 
 - `hors_ligne` : reprise seule au passage suivant.
 - `verrou_pris` : un `ci:local` ou un `deploy:local` manuel est en cours ; attendre sa fin.
+- `ci_inachevee` (quick 261203-0kr) : délai de 75 min de `ci:local` dépassé ; tout le groupe de processus de la première exécution est arrêté, le worktree est remis sur le commit exact, puis un seul nouvel essai avec 90 min dans le même passage. Encore dépassé, ou `ci:local` arrêté par un signal venu d'ailleurs (sortie 143 sans délai dépassé) : arrêt transitoire, rien poussé, le passage suivant reprend tout. Répété : vérifier qu'aucune autre suite `npm test` ou build ne tourne en même temps, puis lancer `fnm exec --using=24 npm run ci:local` à la main pour voir l'étape qui ne finit pas. L'automate ne supprime jamais le verrou de `ci:local`.
 - `main_a_avance` : rien à faire, nouvel essai au passage suivant.
 - Phase `poussee_en_cours` (lue par `npm run veille -- etat`) : intention écrite avant chaque push, avec le commit ; un passage interrompu (Mac en veille, arrêt brutal) la laisse en place et le passage suivant la résout seul : commit présent sur `origin/main`, reprise de la mise en ligne comme `pousse_non_deploye` ; commit absent, intention nettoyée. Un passage bloqué par le verrou n'écrit jamais l'état de l'automate : il compte ses reports à part et alerte au troisième.
 - `pousse_non_deploye` qui dure : `npm run veille -- etat` et `npm run deploy:auto -- etat`, puis mise en ligne manuelle si besoin.

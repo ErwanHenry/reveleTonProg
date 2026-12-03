@@ -5,8 +5,10 @@
 // - `home` et `dossier` (~/.cache/rtp/veille) temporaires : aucune écriture dans ~/.config/rtp réel ;
 // - jeu amont fictif : l'instantané pointé par data/dataset-datagouv.yaml, modifié par une fonction, nouvelle mise à jour ;
 // - faux claude (tests/helpers/faux-claude.ts), textes de sources injectés (aucun réseau) ;
-// - executer de test : `npm ci`, `scripts/ci-local.ts`, `scripts/deploy-auto.ts`, security et osascript sont remplacés ;
-//   git, import-datagouv, ids et validate tournent pour de vrai sur la copie.
+// - executer de test : `npm ci`, `scripts/deploy-auto.ts`, security et osascript sont remplacés ; git, import-datagouv,
+//   ids et validate tournent pour de vrai sur la copie ;
+// - lancer de test : `scripts/ci-local.ts` (lancé par d.lancer depuis le quick 261203-0kr) est remplacé ; tout autre
+//   lancement (faux claude, git de siteTouche) passe au vrai lancer.
 // Valeurs factices seulement. Rien de ce fichier ne contacte le serveur, GitHub, Telegram ou data.gouv.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -16,7 +18,7 @@ import path from 'node:path';
 import { ETAPES, ecrireRecu } from '../../scripts/lib/ci-local.ts';
 import { CODES_SORTIE_AUTO, type ResultatAuto } from '../../scripts/lib/deploiement/auto.ts';
 import { cheminsLocaux } from '../../scripts/lib/deploiement/config.ts';
-import { envDeBase, lancer } from '../../scripts/lib/processus.ts';
+import { envDeBase, lancer, type Lanceur, type Resultat } from '../../scripts/lib/processus.ts';
 import type { DependancesAuto } from '../../scripts/lib/veille/auto.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
 import { ecrireEtat, ETAT_VIDE } from '../../scripts/lib/veille/etat.ts';
@@ -42,10 +44,13 @@ export interface OptionsMonde {
   /** Textes des sources par URL ; une URL absente est inaccessible. */
   textes?: Record<string, TexteSource>;
   /**
-   * Faux ci:local : vert, rouge, verrou (verrou tenu par un processus vivant, message réel de ci-local, code 2) ou
-   * verrou_fini (code 2 et message réel, mais l'exécution qui tenait le verrou a fini avant la relecture : plus de verrou).
+   * Faux ci:local : une valeur pour tous les lancements, ou une liste lue dans l'ordre des lancements (la dernière se
+   * répète). vert, rouge (code 1), verrou (verrou tenu par un processus vivant, message réel de ci-local, code 2),
+   * verrou_fini (code 2 et message réel, mais l'exécution qui tenait le verrou a fini avant la relecture : plus de
+   * verrou), delai (code 143, délai dépassé), delai_sale (comme delai, et laisse un fichier non suivi `ci-orphelin.txt`
+   * dans le worktree et un verrou de ci:local au pid d'un processus fini), interrompue (code 143 sans délai dépassé).
    */
-  ciLocal?: 'vert' | 'rouge' | 'verrou' | 'verrou_fini';
+  ciLocal?: ValeurCiLocal | ValeurCiLocal[];
   /** Sorties scriptées de `deploy-auto.ts etat` (une par appel, la dernière se répète). */
   deployAuto?: string[][];
   telegram?: boolean;
@@ -55,9 +60,14 @@ export interface OptionsMonde {
   sansConfigAgent?: boolean;
 }
 
+export type ValeurCiLocal = 'vert' | 'rouge' | 'verrou' | 'verrou_fini' | 'delai' | 'delai_sale' | 'interrompue';
+
 export interface AppelMonde {
   commande: string;
   args: string[];
+  /** Lancements par d.lancer seulement (faux ci:local). */
+  delaiMs?: number;
+  isole?: boolean;
 }
 
 export interface MondeAuto {
@@ -334,33 +344,8 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
     }
     if (commande === '/usr/bin/security') return o.telegram === true ? ok('secret-fictif\n') : { status: 44, stdout: '', stderr: 'introuvable' };
     if (commande === '/usr/bin/osascript') return ok();
-    if (commande === nodeReel && (args[0] ?? '').endsWith('scripts/ci-local.ts')) {
-      const cwd = options?.cwd ?? depot;
-      if (o.ciLocal === 'rouge') return { status: 1, stdout: '', stderr: 'étape en échec' };
-      if (o.ciLocal === 'verrou' || o.ciLocal === 'verrou_fini') {
-        // Message réel de scripts/ci-local.ts (Sortie 2 sur VerrouPris de scripts/lib/ci-local.ts).
-        const message = `ci:local : une autre exécution tourne déjà (pid ${process.pid}, verrou ${chemins.verrouCi})`;
-        if (o.ciLocal === 'verrou') {
-          mkdirSync(chemins.verrouCi, { recursive: true, mode: 0o700 });
-          writeFileSync(path.join(chemins.verrouCi, 'pid'), `${process.pid}\n`);
-        }
-        return { status: 2, stdout: '', stderr: `${message}\n` };
-      }
-      const commit = sh(cwd, ['rev-parse', 'HEAD']);
-      ecrireRecu(home, {
-        version: 1,
-        commit,
-        date: new Date().toISOString(),
-        node: process.version,
-        arbre_propre: true,
-        partiel: false,
-        base_ids: null,
-        secrets: 'ok',
-        gitleaks: 'faux',
-        etapes: ETAPES.map((e) => ({ id: e.id, nomCi: e.nomCi, resultat: 'ok' as const, duree_ms: 1 })),
-      });
-      return ok('ci:local simulé : vert\n');
-    }
+    // Garde : ci:local passe par d.lancer (groupe isolé, quick 261203-0kr), jamais par executer.
+    if ((args[0] ?? '').endsWith('scripts/ci-local.ts')) throw new Error('ci:local lancé par executer : il doit passer par d.lancer');
     if (commande === nodeReel && (args[0] ?? '').endsWith('scripts/deploy-auto.ts')) {
       const lignes = scripts.length > 1 ? (scripts.shift() as string[]) : (scripts[0] ?? [`courant=${shaOrigine()} restreint=oui`, 'resultat=etat_lu']);
       const resultat = (/^resultat=(\w+)(?: sha=[0-9a-f]{12})?$/.exec(lignes[lignes.length - 1] ?? '')?.[1] ?? 'deploiement_refuse') as ResultatAuto;
@@ -376,13 +361,63 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
     return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
   };
 
+  // Faux ci:local, lancé par d.lancer (quick 261203-0kr).
+  let lancementsCi = 0;
+  const valeurCi = (): ValeurCiLocal => {
+    const v = o.ciLocal ?? 'vert';
+    if (!Array.isArray(v)) return v;
+    const x = v[Math.min(lancementsCi, v.length - 1)] ?? 'vert';
+    return x;
+  };
+  const lancerMonde: Lanceur = async (l) => {
+    if (!(l.commande === nodeReel && (l.args[0] ?? '').endsWith('scripts/ci-local.ts'))) return lancer(l);
+    appels.push({ commande: l.commande, args: [...l.args], delaiMs: l.delaiMs, isole: l.isole === true });
+    const v = valeurCi();
+    lancementsCi += 1;
+    const res = (code: number | null, stdout = '', stderr = '', delaiDepasse = false): Resultat => ({ code, signal: null, stdout, stderr, dureeMs: 0, delaiDepasse });
+    if (v === 'rouge') return res(1, '', 'étape en échec');
+    if (v === 'interrompue') return res(143);
+    if (v === 'delai' || v === 'delai_sale') {
+      if (v === 'delai_sale') {
+        writeFileSync(path.join(l.cwd, 'ci-orphelin.txt'), 'reste de la première exécution\n');
+        mkdirSync(chemins.verrouCi, { recursive: true, mode: 0o700 });
+        const fini = spawnSync(process.execPath, ['-e', '0']);
+        writeFileSync(path.join(chemins.verrouCi, 'pid'), `${String(fini.pid)}\n`);
+      }
+      return res(143, '', '', true);
+    }
+    if (v === 'verrou' || v === 'verrou_fini') {
+      // Message réel de scripts/ci-local.ts (Sortie 2 sur VerrouPris de scripts/lib/ci-local.ts).
+      const message = `ci:local : une autre exécution tourne déjà (pid ${process.pid}, verrou ${chemins.verrouCi})`;
+      if (v === 'verrou') {
+        mkdirSync(chemins.verrouCi, { recursive: true, mode: 0o700 });
+        writeFileSync(path.join(chemins.verrouCi, 'pid'), `${process.pid}\n`);
+      }
+      return res(2, '', `${message}\n`);
+    }
+    const commit = sh(l.cwd, ['rev-parse', 'HEAD']);
+    ecrireRecu(home, {
+      version: 1,
+      commit,
+      date: new Date().toISOString(),
+      node: process.version,
+      arbre_propre: true,
+      partiel: false,
+      base_ids: null,
+      secrets: 'ok',
+      gitleaks: 'faux',
+      etapes: ETAPES.map((e) => ({ id: e.id, nomCi: e.nomCi, resultat: 'ok' as const, duree_ms: 1 })),
+    });
+    return res(0, 'ci:local simulé : vert\n');
+  };
+
   const textes = o.textes ?? {};
   const deps: DependancesAuto = {
     dossier,
     depot,
     home,
     executer,
-    lancer,
+    lancer: lancerMonde,
     recupererTexte: async (url) => textes[url] ?? { ok: false, echec: 'inaccessible' },
     fetch: async (_url, init) => {
       telegram.push(init?.body ?? '');

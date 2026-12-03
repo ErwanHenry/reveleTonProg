@@ -26,8 +26,8 @@ function fauxExecuter(): { executer: Executer; appels: string[][] } {
 }
 
 describe('codes fermés', () => {
-  it('23 arrêts, 4 issues, disjoints ; motif_a_decider et date_au_mois retirés (décision du 2026-12-01)', () => {
-    assert.equal(CODES_ARRET.length, 23);
+  it('24 arrêts, 4 issues, disjoints ; motif_a_decider et date_au_mois retirés (décision du 2026-12-01)', () => {
+    assert.equal(CODES_ARRET.length, 24);
     for (const c of ['motif_a_decider', 'date_au_mois']) {
       assert.ok(!(CODES_ARRET as readonly string[]).includes(c), c);
       assert.ok(!Object.hasOwn(LIBELLES, c), c);
@@ -35,7 +35,7 @@ describe('codes fermés', () => {
     }
     assert.equal(CODES_ISSUE.length, 4);
     for (const c of CODES_ISSUE) assert.ok(!(CODES_ARRET as readonly string[]).includes(c));
-    assert.equal(Object.keys(LIBELLES).length, 27);
+    assert.equal(Object.keys(LIBELLES).length, 28);
   });
   it('IN-03 : perimetre_ecriture n\'accuse pas l\'agent ; reprise sans marqueur dite « mode à blanc », pas « gel »', () => {
     assert.doesNotMatch(LIBELLES.perimetre_ecriture, /agent/);
@@ -46,8 +46,11 @@ describe('codes fermés', () => {
   it('estCodeAuto et transitoires', () => {
     assert.ok(estCodeAuto('publie') && estCodeAuto('hors_ligne'));
     assert.ok(!estCodeAuto('autre') && !estCodeAuto(3));
-    assert.equal(CODES_TRANSITOIRES.length, 11);
+    assert.equal(CODES_TRANSITOIRES.length, 12);
     assert.ok(CODES_TRANSITOIRES.includes('reprise_a_blanc'));
+    // Quick 261203-0kr : ci:local inachevé (délai, signal) reprend au passage suivant ; une étape rouge reste définitive.
+    assert.ok(CODES_TRANSITOIRES.includes('ci_inachevee'));
+    assert.ok(!CODES_TRANSITOIRES.includes('ci_rouge'));
     assert.ok(!CODES_TRANSITOIRES.includes('doute_agent'));
   });
 });

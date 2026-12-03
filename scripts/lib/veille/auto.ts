@@ -4,8 +4,10 @@
 //
 // Principes :
 //   - tout se fait dans le worktree dédié ~/.cache/rtp/veille/auto, jamais dans le dossier de travail d'Erwan ;
-//   - chaque garde de sécurité arrête la préparation AVANT tout commit (sauf ci_rouge et verrou_pris, qui suivent le
-//     commit et précèdent toute publication), avec un code fermé de codes-auto.ts ;
+//   - chaque garde de sécurité arrête la préparation AVANT tout commit (sauf ci_rouge, verrou_pris et ci_inachevee,
+//     qui suivent le commit et précèdent toute publication), avec un code fermé de codes-auto.ts ;
+//   - ci:local est lancé en groupe de processus isolé ; un délai dépassé n'est jamais `ci_rouge` : un seul nouvel
+//     essai plus long, puis arrêt transitoire `ci_inachevee` (quick 261203-0kr) ;
 //   - rien n'est deviné : identités par règles fixes, statuts et constats de programme vérifiés par deux agents dont
 //     les citations sont retrouvées par le code, écritures par gabarits, garde de périmètre sur le diff indexé ;
 //   - décision d'Erwan du 2026-12-01 (quick 261201-f0h) : une entrée ou un désistement n'arrête plus jamais
@@ -23,7 +25,7 @@ import { prendreVerrou, VerrouPris } from '../ci-local.ts';
 import { lireCheminsHorsSite, siteTouche, verifierRecu } from '../deploiement/gardes.ts';
 import { dernierCommitEnLigne } from '../deploiement/journal.ts';
 import { lireCorrespondances } from '../datagouv.ts';
-import { envDeBase, type Lanceur } from '../processus.ts';
+import { envDeBase, type Lancement, type Lanceur, type Resultat } from '../processus.ts';
 import { enCode } from '../rapport-import.ts';
 import type { EntreeRapport, MotifADecider } from '../rapport-import.ts';
 import { classerMotifAvecDeuxAgents, lireConfigAgent, verifierAvecDeuxAgents, LIBELLES_CODE } from './agent-claude.ts';
@@ -89,6 +91,43 @@ class Arret extends Error {
 
 const DATE_JOUR = /^\d{4}-\d{2}-\d{2}$/;
 const MIN = 60_000;
+
+/**
+ * Délais de ci:local (quick 261203-0kr). ci:local dure environ 22 min ; il a dépassé 60 min sous charge (une autre
+ * suite npm test en parallèle). Un délai trop court gaspille toute l'exécution ; 75 min reste plus de trois fois la
+ * durée normale et détecte encore un blocage. Pire cas d'un passage : 75 + 90 min, bien en dessous de l'écart entre
+ * les passages de 8 h et 19 h.
+ */
+export const DELAI_CI_MS = 75 * MIN;
+export const DELAI_CI_REESSAI_MS = 90 * MIN;
+
+/**
+ * Lancement de ci:local dans le worktree dédié, en groupe de processus isolé : à l'expiration du délai, tout le groupe
+ * (ci-local et ses étapes : npm test, build, Playwright) est tué (SIGTERM, SIGKILL après 5 s, SIGKILL du groupe à la
+ * sortie de ci-local). Avec spawnSync, seul ci-local recevait SIGTERM et ses étapes restaient orphelines.
+ */
+export function lancementCiLocal(node: string, worktree: string, env: Record<string, string>, delaiMs: number): Lancement {
+  return { commande: node, args: ['scripts/ci-local.ts'], cwd: worktree, env, delaiMs, libelle: 'ci:local', isole: true };
+}
+
+/**
+ * Issue d'une exécution de ci:local, dans cet ordre : délai dépassé (quel que soit le code), vert (0), verrou (code 2
+ * avec le message du verrou ou verrou tenu), interrompue (130 ou 143, ou signal, sans délai dépassé), sinon rouge.
+ *
+ * Cas 143 sans délai : ci-local ne renvoie de lui-même que 0, 1 ou 2, et 130 ou 143 seulement sur un signal reçu
+ * (surSignal). Une sortie 143 sans délai de notre côté est donc un arrêt venu d'ailleurs (Erwan, arrêt du système,
+ * manque de mémoire), pas un test rouge : `ci_rouge` définitif serait faux et bloquerait jusqu'à `--reprendre`. Pas de
+ * nouvel essai immédiat, pour ne pas relancer contre un arrêt voulu ; arrêt transitoire, le passage suivant reprend
+ * tout. Dans tous les cas rien n'est poussé sans reçu complet et vert, et l'interrupteur d'arrêt reste le moyen
+ * d'arrêter l'automate.
+ */
+export function issueCiLocal(r: Pick<Resultat, 'code' | 'signal' | 'delaiDepasse' | 'stdout' | 'stderr'>, dossierVerrou: string): 'vert' | 'verrou' | 'delai' | 'interrompue' | 'rouge' {
+  if (r.delaiDepasse) return 'delai';
+  if (r.code === 0) return 'vert';
+  if (r.code === 2 && sortieVerrouCi(`${r.stdout}\n${r.stderr}`, dossierVerrou)) return 'verrou';
+  if (r.code === 143 || r.code === 130 || r.signal !== null) return 'interrompue';
+  return 'rouge';
+}
 
 const dateParis = (t: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
 const sha256 = (b: Buffer | string): string => createHash('sha256').update(b).digest('hex');
@@ -477,11 +516,28 @@ async function executerPassage(
   j.aNettoyer = false;
   note(`commit local ${sha.slice(0, 12)}`);
 
-  // (14) ci:local complet sur ce commit exact, sauf si une exécution manuelle tient le verrou.
+  // (14) ci:local complet sur ce commit exact, sauf si une exécution manuelle tient le verrou. Groupe de processus
+  // isolé ; délai dépassé : un seul nouvel essai plus long, puis arrêt transitoire (quick 261203-0kr). L'automate ne
+  // supprime jamais le dossier du verrou partagé : un verrou au pid mort est repris par ci-local lui-même (IN-05).
   if (verrouTenu(chemins.verrouCi)) throw new Arret('verrou_pris', 'ci:local est déjà en cours (verrou tenu)', j.fiches);
-  const ci = d.executer(d.node, ['scripts/ci-local.ts'], { cwd: wt, timeoutMs: 60 * MIN, env });
-  if (ci.status === 2 && sortieVerrouCi(`${ci.stdout}\n${ci.stderr}`, chemins.verrouCi)) throw new Arret('verrou_pris', 'ci:local a trouvé le verrou tenu', j.fiches);
-  if (ci.status !== 0) throw new Arret('ci_rouge', `ci:local en échec (code ${String(ci.status)})`, j.fiches);
+  let ci = await d.lancer(lancementCiLocal(d.node, wt, env, DELAI_CI_MS));
+  let issue = issueCiLocal(ci, chemins.verrouCi);
+  if (issue === 'delai') {
+    // Le Lanceur isolé a déjà tué tout le groupe de la première exécution avant de rendre son résultat.
+    note(`ci:local : délai de ${DELAI_CI_MS / MIN} min dépassé, processus arrêtés, nouvel essai avec ${DELAI_CI_REESSAI_MS / MIN} min`);
+    if (verrouTenu(chemins.verrouCi)) throw new Arret('verrou_pris', 'ci:local : verrou tenu par une autre exécution avant le nouvel essai', j.fiches);
+    if (gitWt(['reset', '--hard', '--quiet', sha]).status !== 0) throw new Arret('controle_rouge', 'remise du worktree sur le commit impossible avant le nouvel essai', j.fiches);
+    gitWt(['clean', '-fdq']);
+    const reste = gitWt(['status', '--porcelain', '--untracked-files=all']);
+    const tete = gitWt(['rev-parse', 'HEAD']);
+    if (reste.status !== 0 || reste.stdout.trim() !== '' || tete.stdout.trim() !== sha) throw new Arret('controle_rouge', 'worktree non propre ou hors du commit avant le nouvel essai de ci:local', j.fiches);
+    ci = await d.lancer(lancementCiLocal(d.node, wt, env, DELAI_CI_REESSAI_MS));
+    issue = issueCiLocal(ci, chemins.verrouCi);
+    if (issue === 'delai') throw new Arret('ci_inachevee', `ci:local : délai dépassé deux fois (${DELAI_CI_MS / MIN} puis ${DELAI_CI_REESSAI_MS / MIN} min)`, j.fiches);
+  }
+  if (issue === 'verrou') throw new Arret('verrou_pris', 'ci:local a trouvé le verrou tenu', j.fiches);
+  if (issue === 'interrompue') throw new Arret('ci_inachevee', `ci:local arrêté de l'extérieur (code ${String(ci.code)}, signal ${String(ci.signal)})`, j.fiches);
+  if (issue === 'rouge') throw new Arret('ci_rouge', `ci:local en échec (code ${String(ci.code)})`, j.fiches);
   const recu = verifierRecu(d.home, sha);
   if (!recu.ok) throw new Arret('ci_rouge', `reçu de ci:local refusé : ${recu.motif}`, j.fiches);
   note('ci:local complet et vert sur ce commit');

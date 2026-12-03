@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import { CODES_SORTIE_AUTO, RESULTATS_DEPLOIEMENT_AUTO } from '../../scripts/lib/deploiement/auto.ts';
 import type { ResultatAuto as ResultatDeploiement } from '../../scripts/lib/deploiement/auto.ts';
-import { executerPassageAuto, lireResultat, SUITE_DEPLOIEMENT } from '../../scripts/lib/veille/auto.ts';
+import { DELAI_CI_MS, DELAI_CI_REESSAI_MS, executerPassageAuto, lireResultat, SUITE_DEPLOIEMENT } from '../../scripts/lib/veille/auto.ts';
 import type { DependancesAuto, OptionsAuto } from '../../scripts/lib/veille/auto.ts';
 import { LIBELLES } from '../../scripts/lib/veille/alertes-auto.ts';
 import { CODES_ARRET, CODES_ISSUE } from '../../scripts/lib/veille/codes-auto.ts';
@@ -688,6 +688,48 @@ describe('contrat de la ligne resultat= de deploy:auto (CR-01)', () => {
   }
 });
 
+describe('ci:local : délai dépassé et nouvel essai (quick 261203-0kr)', () => {
+  const lancementsCi = (m: MondeAuto): { delaiMs?: number; isole?: boolean }[] => m.appels().filter((a) => (a.args[0] ?? '').endsWith('scripts/ci-local.ts'));
+
+  it('délai dépassé puis vert : publié, deux lancements isolés (75 puis 90 min)', async () => {
+    const m = avecPersonne({ marqueurActif: true, ciLocal: ['delai', 'vert'] });
+    const avant = m.shaOrigine();
+    const { deps } = scripter(m);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'publie', JSON.stringify(r));
+    assert.notEqual(m.shaOrigine(), avant);
+    assert.deepEqual(lancementsCi(m).map((a) => [a.delaiMs, a.isole]), [[DELAI_CI_MS, true], [DELAI_CI_REESSAI_MS, true]]);
+  });
+
+  it('délai dépassé deux fois : ci_inachevee transitoire (sortie 3, jeu non marqué traité), puis le passage suivant publie', async () => {
+    const m = avecPersonne({ marqueurActif: true, ciLocal: ['delai', 'delai', 'vert'] });
+    const avant = m.shaOrigine();
+    const { deps } = scripter(m);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'ci_inachevee', JSON.stringify(r));
+    assert.equal(r.sortie, 3);
+    assert.equal(m.shaOrigine(), avant, 'rien poussé');
+    assert.notEqual(lireEtatAuto(m.dossier).empreinteTraitee, m.empreinte, 'jeu non marqué traité');
+    const a = alertes(m);
+    assert.equal(a.length, 1);
+    assert.equal((a[0] as string).split('\n')[0], `Mise à jour autonome : ${LIBELLES.ci_inachevee}`);
+    noter(m);
+    const r2 = await passer(m, deps);
+    assert.equal(r2.code, 'publie', JSON.stringify(r2));
+    assert.notEqual(m.shaOrigine(), avant);
+    assert.equal(lancementsCi(m).length, 3);
+  });
+
+  it('vraie étape rouge : ci_rouge définitif, jeu marqué traité, un seul lancement', async () => {
+    const m = avecPersonne({ marqueurActif: true, ciLocal: 'rouge' });
+    const { deps } = scripter(m);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'ci_rouge', JSON.stringify(r));
+    assert.equal(lireEtatAuto(m.dossier).empreinteTraitee, m.empreinte);
+    assert.equal(lancementsCi(m).length, 1);
+  });
+});
+
 describe('table des codes après commit et garde-fous du code', () => {
   it('les résultats de deploy:auto (hors etat_lu) sont tous traduits, vers des codes connus', () => {
     for (const r of RESULTATS_DEPLOIEMENT_AUTO.filter((x) => x !== 'etat_lu')) {
@@ -699,7 +741,7 @@ describe('table des codes après commit et garde-fous du code', () => {
   });
 
   it('chaque code possible après le commit a donné une alerte au libellé fixe', () => {
-    const codes: CodeAuto[] = ['main_a_avance', 'push_echec', 'hors_ligne', 'config_absente', 'gel', 'serveur_non_restreint', 'deploiement_refuse', 'smoke_echec_retour_ok', 'smoke_echec_retour_ko', 'verrou_pris'];
+    const codes: CodeAuto[] = ['main_a_avance', 'push_echec', 'hors_ligne', 'config_absente', 'gel', 'serveur_non_restreint', 'deploiement_refuse', 'smoke_echec_retour_ok', 'smoke_echec_retour_ko', 'verrou_pris', 'ci_inachevee'];
     for (const code of codes) {
       const t = vues.get(code);
       assert.ok(t !== undefined, `alerte observée pour ${code}`);

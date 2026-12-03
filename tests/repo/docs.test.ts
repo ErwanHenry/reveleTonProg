@@ -18,6 +18,7 @@ import { SERVICES } from '../../scripts/lib/veille/alertes.ts';
 import { HEURES, LABEL } from '../../scripts/lib/veille/launchd.ts';
 import { MOTIFS_RENONCEMENT } from '../../scripts/lib/rapport-import.ts';
 import { CODES_ARRET, CODES_ISSUE } from '../../scripts/lib/veille/codes-auto.ts';
+import { DELAI_CI_MS, DELAI_CI_REESSAI_MS } from '../../scripts/lib/veille/auto.ts';
 import { GEL_AUTO } from '../../scripts/lib/deploiement/gel-auto.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1331,6 +1332,13 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     const s = sous("Ce que fait l'automate");
     assert.ok(s.includes('page entière'), '« page entière » absent');
     assert.ok(s.includes('autour de chaque mention du nom'), '« autour de chaque mention du nom » absent');
+  });
+
+  it('ci:local (quick 261203-0kr) : ci_inachevee, délais de 75 puis 90 min dits dans Pannes et conformes au code', () => {
+    const s = sous('Pannes');
+    for (const x of ['ci_inachevee', '75 min', '90 min']) assert.ok(s.includes(x), `« ${x} » absent de « Pannes »`);
+    assert.equal(DELAI_CI_MS, 75 * 60_000);
+    assert.equal(DELAI_CI_REESSAI_MS, 90 * 60_000);
   });
 
   it('chaque code de l’automate figure entre backquotes dans « Codes et alertes »', () => {
