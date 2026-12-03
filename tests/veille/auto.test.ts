@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync, writeFileSync, appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { MESSAGE_VERROU_CI, preparerPassage, MAX_PERSONNES, sortieVerrouCi, verrouTenu } from '../../scripts/lib/veille/auto.ts';
+import { DELAI_CI_MS, DELAI_CI_REESSAI_MS, MESSAGE_VERROU_CI, issueCiLocal, lancementCiLocal, preparerPassage, MAX_PERSONNES, sortieVerrouCi, verrouTenu } from '../../scripts/lib/veille/auto.ts';
+import { envDeBase, lancer as lancerReel } from '../../scripts/lib/processus.ts';
 import { executer as executerCiLocal } from '../../scripts/ci-local.ts';
 import type { Preparation } from '../../scripts/lib/veille/auto.ts';
 import { cheminsLocaux } from '../../scripts/lib/deploiement/config.ts';
@@ -18,6 +19,7 @@ import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
 import { ARCHIVE_FICTIVE, CASES_SANTE, MESURE_FICTIVE, SOURCE_FICTIVE, ajouterMesurePublieeFictive, creerMondeAuto, FICHE_FICTIVE, FICTIF, JETON_AGENT_SENTINELLE, ligneFictive, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
 import type { JeuAmont, MondeAuto, OptionsMonde } from '../helpers/monde-auto.ts';
 import { REPO_ROOT } from '../helpers/validate-yaml.ts';
+import { texteAlerteAuto } from '../../scripts/lib/veille/alertes-auto.ts';
 
 const git = (cwd: string, args: string[]): string => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -622,13 +624,239 @@ describe('préparation : écriture, garde de périmètre, commit et ci:local', (
   });
 
   it('tous les codes d’arrêt renvoyés appartiennent à la liste fermée', () => {
-    for (const c of ['garde_volume', 'conflit_import', 'identite_ambigue', 'programme_signale', 'volume_anormal', 'doute_agent', 'source_inaccessible', 'controle_rouge', 'perimetre_ecriture', 'ci_rouge', 'verrou_pris', 'hors_ligne', 'main_non_deploye']) {
+    for (const c of ['garde_volume', 'conflit_import', 'identite_ambigue', 'programme_signale', 'volume_anormal', 'doute_agent', 'source_inaccessible', 'controle_rouge', 'perimetre_ecriture', 'ci_rouge', 'ci_inachevee', 'verrou_pris', 'hors_ligne', 'main_non_deploye']) {
       assert.ok((CODES_ARRET as readonly string[]).includes(c), c);
     }
     // Décision d'Erwan du 2026-12-01 : ces deux codes ne sont plus jamais émis.
     for (const c of ['motif_a_decider', 'date_au_mois']) assert.ok(!(CODES_ARRET as readonly string[]).includes(c), c);
     const src = readFileSync(path.join(REPO_ROOT, 'scripts', 'lib', 'veille', 'auto.ts'), 'utf8');
     assert.ok(!src.includes("'motif_a_decider'") && !src.includes("'date_au_mois'"));
+  });
+});
+
+describe('sources longues (quick 261203-0kr)', () => {
+  const REMPLI = (n: number): string => 'Texte de remplissage sans rapport. '.repeat(Math.ceil(n / 35) + 1).slice(0, n);
+  const long = (url: string, suite: string): TexteSource => ({ ok: true, url, texte: `${REMPLI(35_000)} ${suite}`, tronque: false });
+
+  it('statut d\'une personne nouvelle dont le nom n\'apparaît qu\'après 35 000 caractères : confirmé et relu', async () => {
+    const m = monde({ modifierAmont: nouvelle(), textes: { ...TEXTES, [URL_S]: long(URL_S, `Page de Jeanne Duval. ${PHRASE}`) } });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.ok(!r.reserves.some((x) => x.genre === 'statut_non_relu' && x.fiche === 'jeanne-duval'), JSON.stringify(r.reserves));
+    assert.equal(relecturesStatut(m.worktree, 'jeanne-duval'), 1);
+    assert.ok((m.fauxClaude.entrees()[0] ?? '').includes(PHRASE));
+  });
+
+  const RENONCE = 'Essai Fictif annonce retirer sa candidature à la présidentielle de 2027, sans autre précision.';
+  const CIT_RENONCE = 'annonce retirer sa candidature à la présidentielle de 2027';
+  const desistementLong = (j: JeuAmont): void => {
+    const c = fictive(j);
+    changerStatut(c, 'renonce', '2026-11-18', URL_D);
+    c.statut_detail = '';
+  };
+
+  it('désistement dont la source n\'a le nom et le renoncement qu\'après 30 000 caractères : statut confirmé, motif retrait des agents', async () => {
+    const m = monde({
+      modifierAmont: desistementLong,
+      textes: { ...TEXTES, [URL_D]: long(URL_D, RENONCE) },
+      scenariosClaude: [{ stdout: sortieAgent('confirme', CIT_RENONCE) }, { stdout: sortieAgent('confirme', CIT_RENONCE) }, motif('retrait', CIT_RENONCE)],
+    });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.deepEqual(r.reserves, [{ genre: 'motif', fiche: FICHE_FICTIVE, motif: 'retrait', origine: 'agents' }]);
+    assert.ok((m.fauxClaude.entrees()[2] ?? '').includes(RENONCE), 'renoncement dans le prompt du motif');
+  });
+
+  it('motif : seul le nom de famille figure près du renoncement : extrait autour du nom de famille', async () => {
+    const seulNom = 'Le candidat Fictif annonce retirer sa candidature à la présidentielle de 2027.';
+    const m = monde({
+      modifierAmont: desistementLong,
+      textes: { ...TEXTES, [URL_D]: long(URL_D, seulNom) },
+      scenariosClaude: [{ stdout: sortieAgent('confirme', CIT_RENONCE) }, { stdout: sortieAgent('confirme', CIT_RENONCE) }, motif('retrait', CIT_RENONCE)],
+    });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    assert.ok((m.fauxClaude.entrees()[2] ?? '').includes(seulNom), 'phrase près du nom de famille dans le prompt du motif');
+  });
+
+  it('constat de programme : seul le nom de famille figure dans une page longue : extrait autour du nom de famille', async () => {
+    const PROG = 'Mme Duval présente ici sa démarche de campagne, sans programme publié à ce jour.';
+    const m = monde({ modifierAmont: nouvelle(), textes: { ...TEXTES, [URL_C]: long(URL_C, PROG) } });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    assert.ok((m.fauxClaude.entrees()[2] ?? '').includes(PROG), 'passage près du nom de famille dans le prompt du constat');
+  });
+
+  it('statut refusé citation_introuvable : citation refusée au rapport local seulement, jamais au journal ni à l\'alerte', async () => {
+    const inventee = 'Citation fictive inventée par le premier agent, absente de la page';
+    const m = monde({ modifierAmont: nouvelle(), scenariosClaude: [{ stdout: sortieAgent('confirme', inventee) }, CONFIRME] });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    if (r.code !== 'pret') return;
+    assert.match(readFileSync(r.rapport, 'utf8'), new RegExp(`refusé \\(citation_introuvable\\) ; citation refusée \`${inventee}\``));
+    assert.ok(!m.journal.join('\n').includes(inventee));
+    const alerte = texteAlerteAuto({ code: 'pret_a_blanc', mode: 'a_blanc', comptes: r.comptes, sha: r.sha, rapport: r.rapport, fiches: r.fiches, home: m.home, reserves: r.reserves });
+    assert.ok(!alerte.includes(inventee));
+  });
+});
+
+describe('ci:local : délai et nouvel essai (quick 261203-0kr)', () => {
+  const lancementsCi = (m: MondeAuto): { delaiMs?: number; isole?: boolean }[] => m.appels().filter((a) => (a.args[0] ?? '').endsWith('scripts/ci-local.ts'));
+  const sansPoussee = (m: MondeAuto): void => assert.equal(git(m.origine, ['rev-parse', 'refs/heads/main']), git(m.depot, ['rev-parse', 'origin/main']), 'rien n\'est poussé');
+  const verrouCi = (m: MondeAuto): string => path.join(m.home, '.cache', 'rtp', 'ci', '.verrou');
+
+  it('issueCiLocal : délai d\'abord, puis vert, verrou, interrompue, sinon rouge', () => {
+    const vide = path.join(tmpdir(), 'rtp-aucun-verrou-0kr', '.verrou');
+    const r = (code: number | null, delaiDepasse = false, signal: NodeJS.Signals | null = null, stderr = ''): Parameters<typeof issueCiLocal>[0] => ({ code, signal, delaiDepasse, stdout: '', stderr });
+    assert.equal(issueCiLocal(r(143, true), vide), 'delai');
+    assert.equal(issueCiLocal(r(0, true), vide), 'delai');
+    assert.equal(issueCiLocal(r(1, true), vide), 'delai');
+    assert.equal(issueCiLocal(r(null, true, 'SIGKILL'), vide), 'delai');
+    assert.equal(issueCiLocal(r(0), vide), 'vert');
+    assert.equal(issueCiLocal(r(2, false, null, 'ci:local : une autre exécution tourne déjà (pid 12, verrou /x)\n'), vide), 'verrou');
+    assert.equal(issueCiLocal(r(143), vide), 'interrompue');
+    assert.equal(issueCiLocal(r(130), vide), 'interrompue');
+    assert.equal(issueCiLocal(r(null, false, 'SIGTERM'), vide), 'interrompue');
+    assert.equal(issueCiLocal(r(1), vide), 'rouge');
+    assert.equal(issueCiLocal(r(2), vide), 'rouge');
+    assert.equal(issueCiLocal(r(null), vide), 'rouge');
+  });
+
+  it('lancementCiLocal : groupe isolé, script ci-local dans le worktree', () => {
+    const l = lancementCiLocal('/chemin/node', '/wt', { PATH: '/bin' }, DELAI_CI_MS);
+    assert.deepEqual(l, { commande: '/chemin/node', args: ['scripts/ci-local.ts'], cwd: '/wt', env: { PATH: '/bin' }, delaiMs: DELAI_CI_MS, libelle: 'ci:local', isole: true });
+    assert.equal(DELAI_CI_MS, 75 * 60_000);
+    assert.equal(DELAI_CI_REESSAI_MS, 90 * 60_000);
+  });
+
+  it('vraie étape rouge : ci_rouge, un seul lancement', async () => {
+    const m = monde({ modifierAmont: nouvelle(), ciLocal: 'rouge' });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'ci_rouge');
+    assert.equal(lancementsCi(m).length, 1);
+  });
+
+  it('sortie 143 sans délai dépassé : ci_inachevee, un seul lancement', async () => {
+    const m = monde({ modifierAmont: nouvelle(), ciLocal: 'interrompue' });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'ci_inachevee');
+    assert.equal(lancementsCi(m).length, 1);
+    sansPoussee(m);
+  });
+
+  it('délai dépassé deux fois : ci_inachevee, deux lancements isolés (75 puis 90 min), commit local, rien poussé', async () => {
+    const m = monde({ modifierAmont: nouvelle(), ciLocal: ['delai', 'delai'] });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'ci_inachevee', JSON.stringify(r));
+    assert.deepEqual(lancementsCi(m).map((a) => [a.delaiMs, a.isole]), [[DELAI_CI_MS, true], [DELAI_CI_REESSAI_MS, true]]);
+    assert.notEqual(git(m.worktree, ['rev-parse', 'HEAD']), git(m.depot, ['rev-parse', 'origin/main']), 'commit local présent');
+    sansPoussee(m);
+    assert.match(readFileSync(r.code === 'ci_inachevee' ? (r.rapport ?? '') : '', 'utf8'), /délai dépassé deux fois \(75 puis 90 min\)/);
+  });
+
+  it('délai puis vert : pret, nouvel essai avec 90 min', async () => {
+    const m = monde({ modifierAmont: nouvelle(), ciLocal: ['delai', 'vert'] });
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    assert.deepEqual(lancementsCi(m).map((a) => a.delaiMs), [DELAI_CI_MS, DELAI_CI_REESSAI_MS]);
+  });
+
+  it('première exécution sale (fichier non suivi, verrou au pid mort) : worktree remis au propre, verrou jamais supprimé, pret', async () => {
+    const m = monde({ modifierAmont: nouvelle(), ciLocal: ['delai_sale', 'vert'] });
+    const base = m.deps.lancer;
+    let propreAuSecond: boolean | null = null;
+    const deps = {
+      ...m.deps,
+      lancer: (async (l) => {
+        if ((l.args[0] ?? '').endsWith('scripts/ci-local.ts') && lancementsCi(m).length === 1) {
+          propreAuSecond = !existsSync(path.join(l.cwd, 'ci-orphelin.txt')) && existsSync(path.join(verrouCi(m), 'pid'));
+        }
+        return base(l);
+      }) as typeof base,
+    };
+    const r = await preparerPassage(deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'pret', JSON.stringify(r));
+    assert.equal(propreAuSecond, true, 'fichier non suivi retiré et verrou laissé en place avant le nouvel essai');
+    assert.ok(!existsSync(path.join(m.worktree, 'ci-orphelin.txt')));
+    assert.ok(existsSync(verrouCi(m)), 'le dossier du verrou n\'est jamais supprimé par l\'automate');
+    assert.equal(lancementsCi(m).length, 2);
+  });
+
+  it('verrou tenu par un processus vivant après le premier essai : verrou_pris, pas de second lancement', async () => {
+    const m = monde({ modifierAmont: nouvelle(), ciLocal: ['delai', 'vert'] });
+    const base = m.deps.lancer;
+    const deps = {
+      ...m.deps,
+      lancer: (async (l) => {
+        const res = await base(l);
+        if ((l.args[0] ?? '').endsWith('scripts/ci-local.ts')) {
+          mkdirSync(verrouCi(m), { recursive: true });
+          writeFileSync(path.join(verrouCi(m), 'pid'), `${process.pid}\n`);
+        }
+        return res;
+      }) as typeof base,
+    };
+    const r = await preparerPassage(deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'verrou_pris');
+    assert.equal(lancementsCi(m).length, 1);
+    assert.ok(existsSync(path.join(verrouCi(m), 'pid')), 'verrou d\'autrui laissé en place');
+  });
+
+  describe('contrat avec de vrais processus', () => {
+    const dossier = mkdtempSync(path.join(tmpdir(), 'rtp-faux-ci-local-'));
+    const pids: number[] = [];
+    after(() => {
+      for (const pid of pids) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          // déjà mort
+        }
+      }
+      rmSync(dossier, { recursive: true, force: true });
+    });
+    const vivant = (pid: number): boolean => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (e) {
+        return (e as NodeJS.ErrnoException).code !== 'ESRCH';
+      }
+    };
+
+    it('délai dépassé : tout le groupe de ci-local est tué, petit-enfant compris, et l\'issue est delai', async () => {
+      mkdirSync(path.join(dossier, 'scripts'), { recursive: true });
+      // Faux ci-local : lance un petit-enfant non détaché qui ignore SIGTERM, écrit son pid, et sort en 143 sur SIGTERM
+      // sans le tuer (comme surSignal de scripts/ci-local.ts). Aucune commande réseau.
+      writeFileSync(
+        path.join(dossier, 'scripts', 'ci-local.ts'),
+        [
+          "import { spawn } from 'node:child_process';",
+          "import { writeFileSync } from 'node:fs';",
+          "const enfant = spawn(process.execPath, ['-e', \"process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);\"], { stdio: 'ignore' });",
+          "writeFileSync('petit-enfant.pid', String(enfant.pid));",
+          "process.on('SIGTERM', () => process.exit(143));",
+          'setInterval(() => {}, 1000);',
+          '',
+        ].join('\n'),
+      );
+      const r = await lancerReel(lancementCiLocal(process.execPath, dossier, envDeBase(), 1_500));
+      const pid = Number.parseInt(readFileSync(path.join(dossier, 'petit-enfant.pid'), 'utf8'), 10);
+      pids.push(pid);
+      assert.equal(r.delaiDepasse, true);
+      assert.equal(issueCiLocal(r, path.join(dossier, 'aucun-verrou')), 'delai');
+      const fin = Date.now() + 5_000;
+      while (vivant(pid) && Date.now() < fin) await new Promise((ok) => setTimeout(ok, 100));
+      assert.equal(vivant(pid), false, 'le petit-enfant est mort');
+    });
+  });
+
+  it('garde du code : ci:local ne passe plus par executer', () => {
+    const src = readFileSync(path.join(REPO_ROOT, 'scripts', 'lib', 'veille', 'auto.ts'), 'utf8');
+    assert.ok(!src.includes("'scripts/ci-local.ts'], { cwd"));
+    assert.ok(src.includes('lancementCiLocal('));
   });
 });
 

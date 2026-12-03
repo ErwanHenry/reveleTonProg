@@ -18,6 +18,9 @@ export const CODES_ARRET = [
   'doute_agent',
   'source_inaccessible',
   'ci_rouge',
+  // Quick 261203-0kr : délai de ci:local dépassé deux fois, ou ci:local arrêté par un signal venu de l'extérieur ;
+  // jamais un résultat de test (une étape rouge reste `ci_rouge`). Transitoire : le passage suivant reprend tout.
+  'ci_inachevee',
   'perimetre_ecriture',
   'main_a_avance',
   'push_echec',
@@ -44,6 +47,7 @@ export const CODES_TRANSITOIRES: readonly CodeAuto[] = [
   'main_a_avance',
   'push_echec',
   'verrou_pris',
+  'ci_inachevee',
   'config_absente',
   'deploiement_refuse',
   'hors_ligne',

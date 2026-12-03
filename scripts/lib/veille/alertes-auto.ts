@@ -27,6 +27,7 @@ export const LIBELLES: Record<CodeAuto, string> = {
   doute_agent: "relecture par l'agent d'IA Claude non concluante : rien n'est publié, voir le rapport local",
   source_inaccessible: 'une source est inaccessible : nouvel essai au prochain passage',
   ci_rouge: "la vérification complète (ci:local) a échoué : rien n'est poussé",
+  ci_inachevee: "la vérification complète (ci:local) n'a pas abouti (délai dépassé deux fois, ou arrêt venu de l'extérieur) : rien n'est poussé, nouvel essai au prochain passage",
   perimetre_ecriture: "une écriture de l'automate sort du périmètre autorisé : rien n'est publié",
   main_a_avance: "main a avancé pendant le passage : rien n'est poussé, nouvel essai au prochain passage",
   push_echec: "la poussée sur main a échoué : rien n'est publié",
