@@ -109,6 +109,7 @@ None yet.
 |---|-------------|------|--------|-----------|
 | 261201-f0h | Motif automatique des désistements, aucun arrêt pour une décision d'entrée ou de désistement (décision d'Erwan du 2026-12-01) | 2026-12-01 | 5344d58 | [261201-f0h-motif-automatique-desistements](./quick/261201-f0h-motif-automatique-desistements/) |
 | 261201-wmq | Sortie automatique des thèmes d'une personne qui se désiste : publier ignore ses mesures, pilote aligné, réserve de l'automate (décision d'Erwan du 2026-12-01) | 2026-12-02 | cca1ced | [261201-wmq-sortie-des-themes-apres-desistement](./quick/261201-wmq-sortie-des-themes-apres-desistement/) |
+| 261203-0kr | Sources longues (extraits autour du nom, contrôles sur le texte complet) et délai de ci:local jamais rouge (réessai unique, arrêt transitoire ci_inachevee) | 2026-12-03 | 08c621e | [261203-0kr-sources-longues-et-delai-ci](./quick/261203-0kr-sources-longues-et-delai-ci/) |
 
 ## Deferred Items
 
