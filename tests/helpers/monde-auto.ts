@@ -19,7 +19,7 @@ import { ETAPES, ecrireRecu } from '../../scripts/lib/ci-local.ts';
 import { CODES_SORTIE_AUTO, type ResultatAuto } from '../../scripts/lib/deploiement/auto.ts';
 import { cheminsLocaux } from '../../scripts/lib/deploiement/config.ts';
 import { envDeBase, lancer, type Lanceur, type Resultat } from '../../scripts/lib/processus.ts';
-import type { DependancesAuto } from '../../scripts/lib/veille/auto.ts';
+import type { DelaisAuto, DependancesAuto } from '../../scripts/lib/veille/auto.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
 import { ecrireEtat, ETAT_VIDE } from '../../scripts/lib/veille/etat.ts';
 import { cheminsAuto } from '../../scripts/lib/veille/mode-auto.ts';
@@ -53,6 +53,8 @@ export interface OptionsMonde {
    * côté ni reçu, quick 261203-jlz).
    */
   ciLocal?: ValeurCiLocal | ValeurCiLocal[];
+  /** Délais des sous-commandes de l'automate ; défaut DELAIS_MONDE (60 min chacun, quick 261203-jlz). */
+  delais?: Partial<DelaisAuto>;
   /** Sorties scriptées de `deploy-auto.ts etat` (une par appel, la dernière se répète). */
   deployAuto?: string[][];
   telegram?: boolean;
@@ -97,6 +99,9 @@ export interface MondeAuto {
   jeuDeBase: JeuAmont;
   detruire(): void;
 }
+
+/** 60 min par sous-commande : le monde simulé ne dépend pas de la charge de la machine (quick 261203-jlz). */
+export const DELAIS_MONDE: DelaisAuto = { gitMs: 60 * 60_000, npmCiMs: 60 * 60_000, importMs: 60 * 60_000, controleMs: 60 * 60_000, validationMs: 60 * 60_000 };
 
 const sh = (cwd: string, args: string[]): string => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...envDeBase(), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' } });
@@ -228,6 +233,12 @@ function ajouterPersonneFictive(depot: string): void {
   if (!r.ok) throw new Error(`relecture de la personne fictive refusée : ${r.messages.join(' ; ')}`);
 }
 
+/** Coupe la maintenance automatique de git (gc et maintenance --auto, y compris après une réception de push). */
+function sansMaintenance(depotGit: string): void {
+  const reglages: [string, string][] = [['maintenance.auto', 'false'], ['gc.auto', '0'], ['receive.autogc', 'false']];
+  for (const [cle, valeur] of reglages) sh(depotGit, ['config', cle, valeur]);
+}
+
 let gabaritChemin: string | null = null;
 function gabarit(): string {
   if (gabaritChemin !== null) return gabaritChemin;
@@ -245,10 +256,16 @@ function gabarit(): string {
   sh(depot, ['init', '-q', '-b', 'main']);
   configurerIdentite(depot);
   writeFileSync(path.join(depot, '.git', 'info', 'exclude'), 'node_modules\n');
+  // Quick 261203-jlz : aucune maintenance automatique de git dans le gabarit ni dans ses copies (la configuration est
+  // copiée avec le dépôt). Depuis git 2.55, un commit lance `git maintenance run --auto --detach`, qui tasse tous les
+  // objets libres en arrière-plan ; sous charge, il tourne encore quand cpSync copie le gabarit, un dossier
+  // .git/objects/xx disparaît pendant la copie et le processus de test abandonne (libc++abi, filesystem_error).
+  sansMaintenance(depot);
   sh(depot, ['add', '--all']);
   sh(depot, ['commit', '-q', '-m', 'base du monde simulé']);
   const origine = path.join(g, 'origine.git');
   sh(g, ['init', '-q', '--bare', '-b', 'main', origine]);
+  sansMaintenance(origine);
   sh(depot, ['remote', 'add', 'origin', origine]);
   sh(depot, ['push', '-q', 'origin', 'main']);
   gabaritChemin = g;
@@ -360,7 +377,9 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
       env: { ...(options?.env ?? envDeBase()), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' },
       maxBuffer: 64 * 1024 * 1024,
     });
-    return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+    // Comme l'executer réel de scripts/veille.ts : une commande tuée par son délai le dit (quick 261203-jlz).
+    const delaiDepasse = (r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
+    return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', delaiDepasse };
   };
 
   // Faux ci:local, lancé par d.lancer (quick 261203-0kr).
@@ -430,6 +449,10 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
     node: nodeReel,
     journal: (l) => journal.push(l),
     push: () => ({ destination: origine, env: envDeBase(), configGit: [] }),
+    // Délais larges pour les vrais scripts lancés par le monde simulé (quick 261203-jlz) : sous la charge de la suite
+    // complète, les délais de production (2 à 10 min) tuaient import, contrôles ou validation. Les tests du délai
+    // lui-même injectent leurs propres valeurs.
+    delais: o.delais ?? DELAIS_MONDE,
   };
 
   return {

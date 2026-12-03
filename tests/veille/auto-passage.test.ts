@@ -20,7 +20,7 @@ import { ETAT_AUTO_VIDE, cheminEtatAuto, ecrireEtatAuto, lireEtatAuto, lireRepor
 import { dossierVerrou } from '../../scripts/lib/veille/etat.ts';
 import { cheminsAuto } from '../../scripts/lib/veille/mode-auto.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
-import { creerMondeAuto, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
+import { creerMondeAuto, DELAIS_MONDE, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
 import type { AppelMonde, JeuAmont, MondeAuto, OptionsMonde } from '../helpers/monde-auto.ts';
 import { REPO_ROOT } from '../helpers/validate-yaml.ts';
 
@@ -1109,5 +1109,25 @@ describe('ci:local sortie 3 (quick 261203-jlz)', () => {
     assert.equal(m.shaOrigine(), tete, 'rien poussé');
     assert.equal(lireEtatAuto(m.dossier).mainRefusee, null);
     assert.equal(lancementsCi(m).length, 2);
+  });
+});
+
+describe('sous-commande de la préparation tuée par son délai (quick 261203-jlz)', () => {
+  it('controle_inacheve transitoire : rien poussé, jeu non marqué traité, alerte ; le passage suivant publie', async () => {
+    const m = avecPersonne({ marqueurActif: true, delais: { ...DELAIS_MONDE, validationMs: 1 } });
+    const avant = m.shaOrigine();
+    const { deps } = scripter(m);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'controle_inacheve', JSON.stringify(r));
+    assert.equal(r.sortie, 3);
+    assert.equal(m.shaOrigine(), avant, 'rien poussé');
+    assert.notEqual(lireEtatAuto(m.dossier).empreinteTraitee, m.empreinte, 'jeu non marqué traité');
+    const a = alertes(m);
+    assert.equal(a.length, 1);
+    assert.equal((a[0] as string).split('\n')[0], `Mise à jour autonome : ${LIBELLES.controle_inacheve}`);
+    noter(m);
+    const r2 = await passer(m, { ...deps, delais: DELAIS_MONDE });
+    assert.equal(r2.code, 'publie', JSON.stringify(r2));
+    assert.notEqual(m.shaOrigine(), avant);
   });
 });

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync, writeFileSync, appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { DELAI_CI_MS, DELAI_CI_REESSAI_MS, MESSAGE_VERROU_CI, issueCiLocal, lancementCiLocal, preparerPassage, MAX_PERSONNES, sortieVerrouCi, verrouTenu } from '../../scripts/lib/veille/auto.ts';
+import { DELAIS_AUTO, DELAI_CI_MS, DELAI_CI_REESSAI_MS, MESSAGE_VERROU_CI, issueCiLocal, lancementCiLocal, preparerPassage, MAX_PERSONNES, sortieVerrouCi, verrouTenu } from '../../scripts/lib/veille/auto.ts';
 import { envDeBase, lancer as lancerReel } from '../../scripts/lib/processus.ts';
 import { executer as executerCiLocal } from '../../scripts/ci-local.ts';
 import type { Preparation } from '../../scripts/lib/veille/auto.ts';
@@ -16,7 +16,7 @@ import { ajouterMotif } from '../../scripts/lib/veille/decider.ts';
 import { SCHEMA_MOTIF } from '../../scripts/lib/veille/agent-claude.ts';
 import { lireYamlPlafonne } from '../../src/lib/content-core/yaml-plafonne.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
-import { ARCHIVE_FICTIVE, CASES_SANTE, MESURE_FICTIVE, SOURCE_FICTIVE, ajouterMesurePublieeFictive, creerMondeAuto, FICHE_FICTIVE, FICTIF, JETON_AGENT_SENTINELLE, ligneFictive, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
+import { ARCHIVE_FICTIVE, CASES_SANTE, MESURE_FICTIVE, SOURCE_FICTIVE, ajouterMesurePublieeFictive, creerMondeAuto, DELAIS_MONDE, FICHE_FICTIVE, FICTIF, JETON_AGENT_SENTINELLE, ligneFictive, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
 import type { JeuAmont, MondeAuto, OptionsMonde } from '../helpers/monde-auto.ts';
 import { REPO_ROOT } from '../helpers/validate-yaml.ts';
 import { texteAlerteAuto } from '../../scripts/lib/veille/alertes-auto.ts';
@@ -564,6 +564,43 @@ describe('préparation : écriture, garde de périmètre, commit et ci:local', (
     assert.equal(r.code, 'controle_rouge');
     sansWorktreeNiCommit(m, avant);
     assert.equal(git(m.worktree, ['status', '--porcelain']), '', 'écritures annulées dans le worktree dédié');
+  });
+
+  // Quick 261203-jlz : sous charge, les vrais scripts dépassaient leur délai et l'automate s'arrêtait en controle_rouge
+  // définitif. Une sous-commande tuée par son délai donne désormais controle_inacheve (transitoire).
+  it('délais de production inchangés ; le gabarit du monde simulé coupe la maintenance automatique de git', () => {
+    assert.deepEqual(DELAIS_AUTO, { gitMs: 120_000, npmCiMs: 600_000, importMs: 300_000, controleMs: 300_000, validationMs: 600_000 });
+    const m = monde();
+    assert.equal(git(m.depot, ['config', '--get', 'maintenance.auto']), 'false');
+    assert.equal(git(m.depot, ['config', '--get', 'gc.auto']), '0');
+    assert.equal(git(m.origine, ['config', '--get', 'receive.autogc']), 'false');
+  });
+
+  for (const [nom, delais] of [
+    ["répétition à blanc de l'import", { importMs: 1 }],
+    ['validation de production', { validationMs: 1 }],
+  ] as const) {
+    it(`${nom} tuée par son délai (vrai script, spawnSync) : controle_inacheve transitoire, aucun commit`, async () => {
+      const m = monde({ modifierAmont: nouvelle(), delais: { ...DELAIS_MONDE, ...delais } });
+      const avant = git(m.depot, ['rev-parse', 'HEAD']);
+      const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+      assert.equal(r.code, 'controle_inacheve', JSON.stringify(r));
+      assert.match(readFileSync(r.code === 'controle_inacheve' ? (r.rapport ?? '') : '', 'utf8'), new RegExp(`${nom} : délai de 0 s dépassé`));
+      sansWorktreeNiCommit(m, avant);
+    });
+  }
+
+  it('contrôle ids.lock tué par son délai : controle_inacheve ; le même contrôle en échec sans délai reste controle_rouge', async () => {
+    for (const [resultat, attendu] of [
+      [{ status: null, stdout: '', stderr: '', delaiDepasse: true }, 'controle_inacheve'],
+      [{ status: 1, stdout: '', stderr: 'ids en échec', delaiDepasse: false }, 'controle_rouge'],
+    ] as const) {
+      const m = monde({ modifierAmont: nouvelle() });
+      const base = m.deps.executer;
+      const deps = { ...m.deps, executer: ((c, a, o) => ((a[0] ?? '').endsWith('scripts/ids.ts') ? resultat : base(c, a, o))) as typeof base };
+      const r = await preparerPassage(deps, { mode: 'a_blanc' });
+      assert.equal(r.code, attendu, JSON.stringify(r));
+    }
   });
 
   const parasites: [string, (wt: string) => void][] = [

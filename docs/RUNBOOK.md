@@ -1075,7 +1075,8 @@ Une alerte (notification macOS et Telegram) contient un libellé fixe, le code, 
 | `identite_ambigue` | nom public malformé ou identifiant déjà pris (homonyme) | écrire la ligne de `correspondances.yaml` à la main |
 | `volume_anormal` | volume amont anormal | vérifier la source |
 | `programme_signale` | programme signalé par la source | examiner, rien n'est publié |
-| `controle_rouge` | contrôle du dépôt rouge, ou exception | lire le rapport et le journal |
+| `controle_rouge` | contrôle du dépôt rouge, ou exception ; jamais une sous-commande tuée par son délai | lire le rapport et le journal |
+| `controle_inacheve` | une sous-commande de la préparation (git, `npm ci`, import, contrôle, validation) a été tuée par son délai, machine chargée ; rien poussé (transitoire) | rien si isolé ; voir Pannes si répété |
 | `doute_agent` | constat « programme non publié » non concluant ; un doute sur un statut devient une réserve | lire le rapport local |
 | `source_inaccessible` | source inaccessible (transitoire) | rien, nouvel essai |
 | `ci_rouge` | une étape de `ci:local` en échec, rien poussé ; jamais un délai dépassé (ni celui de `ci:local`, ni celui d'une étape, ni celui d'un build de test). Sur la tête de `main` : rien mis en ligne, cette tête n'est plus revérifiée avant `--reprendre`, une nouvelle tête l'est | lire le rapport |
@@ -1155,6 +1156,7 @@ Tant que la ligne `--auto` n'a pas disparu d'`authorized_keys` (étape 3), ne ja
 - Phase `poussee_en_cours` (lue par `npm run veille -- etat`) : intention écrite avant chaque push, avec le commit ; un passage interrompu (Mac en veille, arrêt brutal) la laisse en place et le passage suivant la résout seul : commit présent sur `origin/main`, reprise de la mise en ligne comme `pousse_non_deploye` ; commit absent, intention nettoyée. Un passage bloqué par le verrou n'écrit jamais l'état de l'automate : il compte ses reports à part et alerte au troisième.
 - `pousse_non_deploye` qui dure : `npm run veille -- etat` et `npm run deploy:auto -- etat`, puis mise en ligne manuelle si besoin.
 - `retenu` après une fumée en échec : examiner la version en ligne, puis `npm run veille -- auto --reprendre`.
+- `controle_inacheve` (quick 261203-jlz) : une sous-commande de la préparation a dépassé son délai (git 2 min, `npm ci` 10 min, import 5 min, contrôles 5 min, validation 10 min) ; constat du 2026-12-03 : sous la charge d'une suite `npm test` complète, ces scripts dépassaient leur délai et l'automate s'arrêtait en `controle_rouge` définitif. Rien poussé, le passage suivant reprend tout. Répété : chercher ce qui charge la machine aux heures des passages ; le rapport local nomme la sous-commande et son délai.
 - Arrêt définitif (`ci_rouge`, `controle_rouge`, `doute_agent`, par exemple après un e2e instable ou un `npm ci` en échec réseau) : corriger la cause, puis `npm run veille -- auto --reprendre` fait retraiter le jeu courant.
 - `serveur_non_restreint` : reprendre les étapes 3 puis 4 de la mise en service.
 - Worktree `~/.cache/rtp/veille/auto` abîmé : `git worktree remove --force ~/.cache/rtp/veille/auto` ; le passage suivant le recrée.

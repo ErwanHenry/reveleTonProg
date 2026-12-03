@@ -9,6 +9,8 @@
 //   - ci:local est lancé en groupe de processus isolé ; un délai dépassé n'est jamais `ci_rouge` : un seul nouvel
 //     essai plus long, puis arrêt transitoire `ci_inachevee` (quick 261203-0kr). Cela vaut pour le délai de ci:local
 //     comme pour la sortie 3 de ci:local, une étape ou un build de test interrompu par son délai (quick 261203-jlz) ;
+//   - de même, une sous-commande de la préparation tuée par son délai n'est jamais `controle_rouge` : arrêt
+//     transitoire `controle_inacheve` (quick 261203-jlz, délais injectables par DependancesAuto.delais) ;
 //   - rien n'est deviné : identités par règles fixes, statuts et constats de programme vérifiés par deux agents dont
 //     les citations sont retrouvées par le code, écritures par gabarits, garde de périmètre sur le diff indexé ;
 //   - décision d'Erwan du 2026-12-01 (quick 261201-f0h) : une entrée ou un désistement n'arrête plus jamais
@@ -66,6 +68,8 @@ export interface DependancesAuto {
   depot: string;
   home: string;
   executer: ExecuterEnv;
+  /** Délais des sous-commandes de la préparation (tests du monde simulé) ; défaut DELAIS_AUTO. */
+  delais?: Partial<DelaisAuto>;
   lancer: Lanceur;
   recupererTexte: (url: string) => Promise<TexteSource>;
   fetch: Fetch;
@@ -106,6 +110,43 @@ const MIN = 60_000;
  */
 export const DELAI_CI_MS = 75 * MIN;
 export const DELAI_CI_REESSAI_MS = 90 * MIN;
+
+/**
+ * Délais des sous-commandes de la préparation (quick 261203-jlz), injectables par DependancesAuto.delais ; défauts de
+ * production inchangés. Une sous-commande tuée par son délai donne l'arrêt transitoire `controle_inacheve`, jamais
+ * `controle_rouge` : sous charge, les scripts d'import, de contrôle et de validation dépassaient leur délai et l'arrêt
+ * définitif bloquait l'automate jusqu'à `--reprendre`.
+ */
+export interface DelaisAuto {
+  gitMs: number;
+  npmCiMs: number;
+  importMs: number;
+  controleMs: number;
+  validationMs: number;
+}
+export const DELAIS_AUTO: DelaisAuto = { gitMs: 2 * MIN, npmCiMs: 10 * MIN, importMs: 5 * MIN, controleMs: 5 * MIN, validationMs: 10 * MIN };
+const delaisDe = (d: DependancesAuto): DelaisAuto => ({ ...DELAIS_AUTO, ...d.delais });
+
+/**
+ * Sous-commande de la préparation : tuée par son délai, arrêt transitoire `controle_inacheve` (le passage suivant
+ * reprend tout) ; sinon le résultat est rendu tel quel, et une sortie non nulle reste au jugement de l'appelant
+ * (`controle_rouge` en général).
+ */
+function executerControle(
+  d: DependancesAuto,
+  quoi: string,
+  commande: string,
+  args: string[],
+  options: NonNullable<Parameters<ExecuterEnv>[2]>,
+  fiches: string[] = [],
+): ReturnType<ExecuterEnv> {
+  const r = d.executer(commande, args, options);
+  if (r.delaiDepasse === true) {
+    const delai = options.timeoutMs !== undefined ? ` de ${Math.round(options.timeoutMs / 1000)} s` : '';
+    throw new Arret('controle_inacheve', `${quoi} : délai${delai} dépassé, sous-commande arrêtée`, fiches);
+  }
+  return r;
+}
 
 /**
  * Lancement de ci:local dans le worktree dédié, en groupe de processus isolé : à l'expiration du délai, tout le groupe
@@ -256,8 +297,9 @@ const VERSION_INCONNUE = 'version en ligne inconnue';
  */
 function worktreeSurMain(d: DependancesAuto, chemins: ReturnType<typeof cheminsAuto>, note: (l: string) => void): string {
   const wt = chemins.worktree;
-  const gitDepot = (args: string[]): { status: number | null; stdout: string; stderr: string } => d.executer('git', args, { cwd: d.depot, timeoutMs: 120_000 });
-  const gitWt = (args: string[]): { status: number | null; stdout: string; stderr: string } => d.executer('git', args, { cwd: wt, timeoutMs: 120_000 });
+  const delais = delaisDe(d);
+  const gitDepot = (args: string[]): { status: number | null; stdout: string; stderr: string } => executerControle(d, `git ${args[0] ?? ''}`, 'git', args, { cwd: d.depot, timeoutMs: delais.gitMs });
+  const gitWt = (args: string[]): { status: number | null; stdout: string; stderr: string } => executerControle(d, `git ${args[0] ?? ''}`, 'git', args, { cwd: wt, timeoutMs: delais.gitMs });
   if (gitDepot(['fetch', '--quiet', 'origin']).status !== 0) throw new Arret('hors_ligne', 'git fetch origin impossible');
   const tete = gitDepot(['rev-parse', 'origin/main']);
   if (tete.status !== 0) throw new Arret('controle_rouge', 'origin/main introuvable');
@@ -281,7 +323,7 @@ function worktreeSurMain(d: DependancesAuto, chemins: ReturnType<typeof cheminsA
     gardeNpm = '';
   }
   if (gardeNpm !== verrouNpm || !existsSync(path.join(wt, 'node_modules'))) {
-    const ci = d.executer('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--silent'], { cwd: wt, timeoutMs: 10 * MIN, env: envDeBase() });
+    const ci = executerControle(d, 'npm ci', 'npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--silent'], { cwd: wt, timeoutMs: delais.npmCiMs, env: envDeBase() });
     if (ci.status !== 0) throw new Arret('controle_rouge', 'npm ci a échoué dans le worktree dédié');
     ecrirePrive(chemins.lockNpm, `${verrouNpm}\n`);
     note('dépendances installées (npm ci sans scripts)');
@@ -298,7 +340,8 @@ function worktreeSurMain(d: DependancesAuto, chemins: ReturnType<typeof cheminsA
 async function ciLocalSurCommit(d: DependancesAuto, chemins: ReturnType<typeof cheminsAuto>, sha: string, note: (l: string) => void, fiches: string[]): Promise<void> {
   const wt = chemins.worktree;
   const env = envDeBase();
-  const gitWt = (args: string[]): { status: number | null; stdout: string; stderr: string } => d.executer('git', args, { cwd: wt, timeoutMs: 120_000 });
+  const gitMs = delaisDe(d).gitMs;
+  const gitWt = (args: string[]): { status: number | null; stdout: string; stderr: string } => executerControle(d, `git ${args[0] ?? ''}`, 'git', args, { cwd: wt, timeoutMs: gitMs }, fiches);
   if (verrouTenu(chemins.verrouCi)) throw new Arret('verrou_pris', 'ci:local est déjà en cours (verrou tenu)', fiches);
   let ci = await d.lancer(lancementCiLocal(d.node, wt, env, DELAI_CI_MS));
   let issue = issueCiLocal(ci, chemins.verrouCi);
@@ -366,7 +409,8 @@ async function executerPassage(
 ): Promise<SansRapport> {
   const wt = chemins.worktree;
   const env = envDeBase();
-  const gitWt = (args: string[], timeoutMs = 120_000): { status: number | null; stdout: string; stderr: string } => d.executer('git', args, { cwd: wt, timeoutMs });
+  const delais = delaisDe(d);
+  const gitWt = (args: string[]): { status: number | null; stdout: string; stderr: string } => executerControle(d, `git ${args[0] ?? ''}`, 'git', args, { cwd: wt, timeoutMs: delais.gitMs });
   const aujourdhui = dateParis(d.maintenant());
 
   // (1) Octets amont gardés par la veille, empreinte revérifiée.
@@ -396,7 +440,7 @@ async function executerPassage(
 
   // (4) Répétition à blanc de l'import, gardes connues avant tout calcul coûteux. Depuis le 2026-12-01, un désistement
   // sans motif et une date au mois ne sont plus des arrêts : ils deviennent des réserves aux étapes (7) et (7 bis).
-  const rb = d.executer(d.node, ['scripts/import-datagouv.ts', '--dry-run', '--format', 'json', '--file', amont, '--root', wt], { cwd: wt, timeoutMs: 5 * MIN, env });
+  const rb = executerControle(d, "répétition à blanc de l'import", d.node, ['scripts/import-datagouv.ts', '--dry-run', '--format', 'json', '--file', amont, '--root', wt], { cwd: wt, timeoutMs: delais.importMs, env });
   let sortie: Sortie;
   try {
     sortie = JSON.parse(rb.stdout) as Sortie;
@@ -514,14 +558,14 @@ async function executerPassage(
   // mécaniques, contrôles.
   if (motifs.length > 0) ecrireMotifs(wt, motifs);
   if (lignes.length > 0) ecrireCorrespondances(wt, lignes);
-  const imp = d.executer(d.node, ['scripts/import-datagouv.ts', '--file', amont, '--root', wt], { cwd: wt, timeoutMs: 5 * MIN, env });
+  const imp = executerControle(d, 'import réel', d.node, ['scripts/import-datagouv.ts', '--file', amont, '--root', wt], { cwd: wt, timeoutMs: delais.importMs, env });
   if (imp.status !== 0) throw new Arret('controle_rouge', `import réel refusé (code ${String(imp.status)})`);
   miseAJourMecanique(wt, entree.instantane.nom, entree.instantane.miseAJour, entree.instantane.lignes);
   for (const [nom, args] of [
     ['cohérence instantané et fiches', ['scripts/import-datagouv.ts', '--check', '--root', wt]],
     ['ids.lock', ['scripts/ids.ts', '--root', wt, '--check']],
   ] as [string, string[]][]) {
-    if (d.executer(d.node, args, { cwd: wt, timeoutMs: 5 * MIN, env }).status !== 0) throw new Arret('controle_rouge', `contrôle en échec : ${nom}`);
+    if (executerControle(d, `contrôle ${nom}`, d.node, args, { cwd: wt, timeoutMs: delais.controleMs, env }).status !== 0) throw new Arret('controle_rouge', `contrôle en échec : ${nom}`);
   }
   note('import écrit, contrôles de cohérence et ids.lock verts');
 
@@ -586,11 +630,13 @@ async function executerPassage(
   if (j.reserves.length > 0) note(`${j.reserves.length} réserve(s) sans arrêt`);
 
   // (12) Validation de production, garde de périmètre sur le diff indexé, puis commit.
-  if (d.executer(d.node, ['scripts/validate.ts', '--root', wt, '--mode', 'production'], { cwd: wt, timeoutMs: 10 * MIN, env }).status !== 0) throw new Arret('controle_rouge', 'validation de production en échec');
+  if (executerControle(d, 'validation de production', d.node, ['scripts/validate.ts', '--root', wt, '--mode', 'production'], { cwd: wt, timeoutMs: delais.validationMs, env }).status !== 0) {
+    throw new Arret('controle_rouge', 'validation de production en échec');
+  }
   d.apresEcriture?.(wt);
   const ajout = gitWt(['add', '--all', '--', 'data', 'src/content/candidats', 'src/content/couverture', 'relecture', 'ids.lock', 'LICENSE']);
   if (ajout.status !== 0) throw new Arret('controle_rouge', 'git add impossible');
-  const perimetre = verifierPerimetre(wt, (c, a, o) => d.executer(c, a, o));
+  const perimetre = verifierPerimetre(wt, (c, a, o) => executerControle(d, 'garde de périmètre', c, a, o ?? {}));
   const hors = gitWt(['status', '--porcelain', '--untracked-files=all']).stdout.split('\n').filter((l) => l !== '' && !/^[AMDR] /.test(l));
   if (!perimetre.ok || hors.length > 0) {
     const raisons = perimetre.ok ? [] : perimetre.raisons.map((r) => `${r.raison} : ${r.fichier}`);

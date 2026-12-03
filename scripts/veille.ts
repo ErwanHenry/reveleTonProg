@@ -66,7 +66,8 @@ Dossier de données : ~/.cache/rtp/veille (RTP_VEILLE_DIR pour un autre dossier)
 
 const executer: ExecuterEnv = (commande, args, options = {}) => {
   const r = spawnSync(commande, args, { cwd: options.cwd, ...(options.env !== undefined ? { env: options.env } : {}), encoding: 'utf8', timeout: options.timeoutMs, maxBuffer: 64 * 1024 * 1024 });
-  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? (r.error ? String(r.error.message) : '') };
+  const delaiDepasse = (r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
+  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? (r.error ? String(r.error.message) : ''), delaiDepasse };
 };
 
 function usage(message: string): never {
