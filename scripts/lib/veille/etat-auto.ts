@@ -28,6 +28,11 @@ export interface EtatAuto {
   rapport: string | null;
   /** Réserves du dernier passage préparé (quick 261201-f0h), relues par lireReserves. */
   reserves: ReserveAuto[];
+  /**
+   * Quick 261203-ch6 : sha de la tête de main dont ci:local a été rouge. Non revérifiée tant qu'elle reste la tête ;
+   * effacé par `--reprendre` et par une mise en ligne réussie. Un ancien fichier sans ce champ le lit à null.
+   */
+  mainRefusee: string | null;
 }
 
 export const ETAT_AUTO_VIDE: EtatAuto = {
@@ -45,6 +50,7 @@ export const ETAT_AUTO_VIDE: EtatAuto = {
   comptes: null,
   rapport: null,
   reserves: [],
+  mainRefusee: null,
 };
 
 export const cheminEtatAuto = (dossier: string): string => path.join(dossier, 'etat-auto.json');
@@ -81,6 +87,7 @@ export function lireEtatAuto(dossier: string): EtatAuto {
     comptes: texte(j.comptes, 200),
     rapport: texte(j.rapport, 500),
     reserves: lireReserves(j.reserves),
+    mainRefusee: sha40(j.mainRefusee),
   };
 }
 
@@ -117,5 +124,6 @@ export function lignesEtatAuto(e: EtatAuto): string[] {
     `Dernier passage : ${e.dernierPassage ?? 'jamais'}`,
     `Commit en attente : ${e.sha === null ? 'aucun' : e.sha.slice(0, 12)}`,
     `Alertes en boîte d'envoi : ${e.boite.length}`,
+    `Tête de main refusée par ci:local : ${e.mainRefusee === null ? 'aucune' : e.mainRefusee.slice(0, 12)}`,
   ];
 }

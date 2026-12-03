@@ -1341,6 +1341,17 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     assert.equal(DELAI_CI_REESSAI_MS, 90 * 60_000);
   });
 
+  it('mise en ligne de main (quick 261203-ch6) : décision datée, codes, pannes, constat CHEMINS_HORS_SITE', () => {
+    const f = sous("Ce que fait l'automate");
+    for (const x of ['2026-12-03', 'Let the automation deploy']) assert.ok(f.includes(x), `« ${x} » absent de « Ce que fait l'automate »`);
+    const c = sous('Codes et alertes');
+    assert.ok(c.includes('`main_en_ligne`'), 'code main_en_ligne absent du tableau');
+    assert.ok(!c.includes('mise en ligne manuelle `deploy:local` d\'abord'), 'ancienne consigne de main_non_deploye encore présente');
+    const p = sous('Pannes');
+    for (const x of ['main_non_deploye', 'CHEMINS_HORS_SITE', 'scripts/lib/veille/']) assert.ok(p.includes(x), `« ${x} » absent de « Pannes »`);
+    assert.ok(!section.includes('la garde `main_non_deploye` bloque l\'automate'), 'ancienne phrase sur main_non_deploye encore présente');
+  });
+
   it('chaque code de l’automate figure entre backquotes dans « Codes et alertes »', () => {
     const s = sous('Codes et alertes');
     for (const c of [...CODES_ISSUE, ...CODES_ARRET]) assert.ok(s.includes(`\`${c}\``), `code « ${c} » absent de « Codes et alertes »`);

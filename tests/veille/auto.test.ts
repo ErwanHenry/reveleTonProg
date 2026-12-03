@@ -155,11 +155,21 @@ describe('préparation : arrêts avant tout calcul coûteux', () => {
     assert.equal((await arret(m)).code, 'controle_rouge');
   });
 
-  it('mode publier, main contient des changements du site non déployés : main_non_deploye', async () => {
+  // Quick 261203-ch6 : en mode publier, la tête de main est mise en ligne par le passage (mettreMainEnLigne) avant la
+  // préparation ; une tête encore en avance ici est une course entre les deux, donc `main_a_avance` transitoire.
+  it('mode publier, main contient des changements du site non déployés : main_a_avance (la mise en ligne de main est faite par le passage avant la préparation, quick 261203-ch6)', async () => {
     const m = monde();
     const ancien = m.shaOrigine();
     m.commitOrigine('src/pages/nouvelle-page.astro', '---\n---\n<p>autre session</p>\n', 'feat: page d’une autre session');
     const deps = creerSecondeVersion(m, [[`courant=${ancien} restreint=oui`, 'resultat=etat_lu']]);
+    const r = await preparerPassage(deps, { mode: 'publier' });
+    assert.equal(r.code, 'main_a_avance');
+    assert.equal(m.fauxClaude.journal().length, 0);
+  });
+
+  it('mode publier, version en ligne absente de l’historique (quick 261203-ch6) : main_non_deploye', async () => {
+    const m = monde();
+    const deps = creerSecondeVersion(m, [[`courant=${'a'.repeat(40)} restreint=oui`, 'resultat=etat_lu']]);
     const r = await preparerPassage(deps, { mode: 'publier' });
     assert.equal(r.code, 'main_non_deploye');
     assert.equal(m.fauxClaude.journal().length, 0);
@@ -191,13 +201,16 @@ describe('préparation : arrêts avant tout calcul coûteux', () => {
     assert.ok(m.journal.some((l) => /avertissement : version en ligne inconnue/.test(l)));
   });
 
-  it('à blanc, journal local à jour mais page du site changée depuis : main_non_deploye', async () => {
+  // Quick 261203-ch6 : à blanc, la garde n'arrête plus rien ; elle dit au journal ce que ferait le mode publication.
+  it('à blanc, journal local à jour mais page du site changée depuis : la préparation continue, le journal le dit (quick 261203-ch6)', async () => {
     const m = monde();
     const journal = cheminsLocaux(m.home).journal;
     mkdirSync(path.dirname(journal), { recursive: true });
     appendFileSync(journal, `${JSON.stringify({ date: '2026-11-19T10:00:00Z', action: 'deployer-auto', cible: 'production', commit: m.shaOrigine(), precedent: null, resultat: 'succes', urgence: false })}\n`);
     m.commitOrigine('src/pages/autre.astro', '---\n---\n<p>x</p>\n', 'feat: page');
-    assert.equal((await arret(m)).code, 'main_non_deploye');
+    const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
+    assert.equal(r.code, 'rien_a_faire');
+    assert.ok(m.journal.some((l) => l.includes("en mode publication, l'automate la mettrait en ligne avant le jeu")));
   });
 });
 

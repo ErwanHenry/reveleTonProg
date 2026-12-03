@@ -5,10 +5,12 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { CODES_SORTIE_AUTO, RESULTATS_DEPLOIEMENT_AUTO } from '../../scripts/lib/deploiement/auto.ts';
 import type { ResultatAuto as ResultatDeploiement } from '../../scripts/lib/deploiement/auto.ts';
+import { cheminsLocaux } from '../../scripts/lib/deploiement/config.ts';
+import { verifierRecu } from '../../scripts/lib/deploiement/gardes.ts';
 import { DELAI_CI_MS, DELAI_CI_REESSAI_MS, executerPassageAuto, lireResultat, SUITE_DEPLOIEMENT } from '../../scripts/lib/veille/auto.ts';
 import type { DependancesAuto, OptionsAuto } from '../../scripts/lib/veille/auto.ts';
 import { LIBELLES } from '../../scripts/lib/veille/alertes-auto.ts';
@@ -19,7 +21,7 @@ import { dossierVerrou } from '../../scripts/lib/veille/etat.ts';
 import { cheminsAuto } from '../../scripts/lib/veille/mode-auto.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
 import { creerMondeAuto, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
-import type { JeuAmont, MondeAuto, OptionsMonde } from '../helpers/monde-auto.ts';
+import type { AppelMonde, JeuAmont, MondeAuto, OptionsMonde } from '../helpers/monde-auto.ts';
 import { REPO_ROOT } from '../helpers/validate-yaml.ts';
 
 const git = (cwd: string, args: string[]): string => {
@@ -730,6 +732,298 @@ describe('ci:local : délai dépassé et nouvel essai (quick 261203-0kr)', () =>
   });
 });
 
+/** Journal local de déploiement (mode à blanc) : `sha` en ligne, écrit après la création du monde (copie temporaire). */
+function journalEnLigneApres(m: MondeAuto, sha: string): void {
+  const j = cheminsLocaux(m.home).journal;
+  mkdirSync(path.dirname(j), { recursive: true, mode: 0o700 });
+  appendFileSync(j, `${JSON.stringify({ date: '2026-11-19T10:00:00Z', action: 'deployer-auto', cible: 'production', commit: sha, precedent: null, resultat: 'succes', urgence: false })}\n`);
+}
+
+/**
+ * deploy:auto scripté avec un serveur à état (quick 261203-ch6) : `etat` rend la version en ligne courante ; un
+ * `deployer` dont la réponse est `publie` la remplace par le commit déployé.
+ */
+function serveur(m: MondeAuto, enLigneDepart: string, s: { deployer?: string[][] } = {}, surcharge: Partial<DependancesAuto> = {}): { deps: DependancesAuto; suivi: Suivi; enLigne: () => string } {
+  let enLigne = enLigneDepart;
+  const base = m.deps.executer;
+  const suivi: Suivi = { deployer: [], etat: 0 };
+  const choisir = (liste: string[][], n: number): string[] => liste[Math.min(n, liste.length - 1)] as string[];
+  const deps: DependancesAuto = {
+    ...m.deps,
+    ...surcharge,
+    executer: (c, a, o) => {
+      if ((a[0] ?? '').endsWith('scripts/deploy-auto.ts')) {
+        let lignes: string[];
+        if (a[1] === 'deployer') {
+          const sha = a[2] ?? '';
+          suivi.deployer.push({ sha, phase: lireEtatAuto(m.dossier).phase });
+          lignes = formatReel(choisir(s.deployer ?? [['resultat=publie']], suivi.deployer.length - 1), sha);
+          if (/^resultat=publie(?: |$)/.test(lignes[lignes.length - 1] ?? '')) enLigne = sha;
+        } else {
+          lignes = [`courant=${enLigne} restreint=oui`, 'resultat=etat_lu'];
+          suivi.etat++;
+        }
+        return { status: statusDe(lignes), stdout: `${lignes.join('\n')}\n`, stderr: '' };
+      }
+      return surcharge.executer !== undefined ? surcharge.executer(c, a, o) : base(c, a, o);
+    },
+  };
+  return { deps, suivi, enLigne: () => enLigne };
+}
+
+describe("mise en ligne de main par l'automate (quick 261203-ch6)", () => {
+  const lancementsCi = (m: MondeAuto): AppelMonde[] => m.appels().filter((a) => (a.args[0] ?? '').endsWith('scripts/ci-local.ts'));
+  const PAGE = '---\n---\n<p>autre session</p>\n';
+  /**
+   * Commit d'une autre session qui touche le site (page inventée, copie temporaire seulement). Le dépôt temporaire est
+   * d'abord aligné sur l'origine : commitOrigine part de son HEAD, et deux appels ne s'enchaînent pas sans cela.
+   */
+  const avancerMain = (m: MondeAuto, nom = 'autre-session'): string => {
+    git(m.depot, ['fetch', '-q', 'origin']);
+    git(m.depot, ['reset', '-q', '--hard', 'origin/main']);
+    return m.commitOrigine(`src/pages/${nom}.astro`, PAGE, `feat: page ${nom}`);
+  };
+  /** Lanceur qui produit un effet une seule fois, au premier lancement de ci:local, puis délègue au faux ci:local. */
+  const auPremierCi = (m: MondeAuto, effet: () => void): DependancesAuto['lancer'] => {
+    let fait = false;
+    return async (l) => {
+      if (!fait && (l.args[0] ?? '').endsWith('scripts/ci-local.ts')) {
+        fait = true;
+        effet();
+      }
+      return m.deps.lancer(l);
+    };
+  };
+
+  it('main en avance non déployée, personne nouvelle : ci:local puis mise en ligne de la tête, ensuite le jeu publié sur elle', async () => {
+    const m = avecPersonne({ marqueurActif: true });
+    const ancien = m.shaOrigine();
+    const tete = avancerMain(m);
+    const { deps, suivi } = serveur(m, ancien);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'publie', JSON.stringify(r));
+    assert.equal(r.sortie, 0);
+    assert.equal(lancementsCi(m).length, 2, 'un ci:local pour la tête de main, un pour le commit du jeu');
+    assert.ok(verifierRecu(m.home, tete).ok, 'reçu de ci:local pour la tête exacte');
+    const jeu = m.shaOrigine();
+    assert.equal(r.sha, jeu);
+    assert.deepEqual(suivi.deployer.map((x) => x.sha), [tete, jeu], 'la tête est mise en ligne avant le commit du jeu');
+    assert.equal(git(m.origine, ['rev-parse', 'refs/heads/main^']), tete, 'le commit du jeu part de la tête déployée');
+    const a = alertes(m);
+    assert.equal(a.length, 2);
+    assert.equal((a[0] as string).split('\n')[0], `Mise à jour autonome : ${LIBELLES.main_en_ligne}`);
+    assert.match(a[0] as string, /^code : main_en_ligne$/m);
+    assert.match(a[0] as string, new RegExp(`^commit : ${tete.slice(0, 12)}$`, 'm'));
+    assert.match(a[0] as string, /^mode : publication$/m);
+    assert.match(a[1] as string, /^code : publie$/m);
+    const e = lireEtatAuto(m.dossier);
+    assert.equal(e.mainRefusee, null);
+    assert.equal(e.empreinteTraitee, m.empreinte);
+    assert.equal(e.phase, 'repos');
+    noter(m);
+  });
+
+  it('jeu sans rien à faire, ou déjà traité : main mise en ligne quand même, code main_en_ligne ; le passage suivant ne refait rien', async () => {
+    const m = monde({ marqueurActif: true });
+    const ancien = m.shaOrigine();
+    const tete = avancerMain(m);
+    const { deps, suivi } = serveur(m, ancien);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'main_en_ligne', JSON.stringify(r));
+    assert.equal(r.sortie, 0);
+    assert.equal(r.sha, tete);
+    assert.deepEqual(suivi.deployer.map((x) => x.sha), [tete]);
+    assert.equal(alertes(m).length, 1);
+    assert.equal(m.shaOrigine(), tete, 'rien poussé par l\'automate');
+    assert.equal(lireEtatAuto(m.dossier).empreinteTraitee, m.empreinte);
+    noter(m);
+
+    const r2 = await passer(m, deps);
+    assert.equal(r2.code, 'rien_a_faire', JSON.stringify(r2));
+    assert.equal(lancementsCi(m).length, 1, 'aucun nouveau ci:local');
+    assert.equal(suivi.deployer.length, 1);
+    assert.equal(alertes(m).length, 1, 'aucune nouvelle alerte');
+
+    const m2 = monde({ marqueurActif: true });
+    ecrireEtatAuto(m2.dossier, { ...ETAT_AUTO_VIDE, empreinteTraitee: m2.empreinte });
+    const ancien2 = m2.shaOrigine();
+    const tete2 = avancerMain(m2);
+    const s2 = serveur(m2, ancien2);
+    const r3 = await passer(m2, s2.deps);
+    assert.equal(r3.code, 'main_en_ligne', JSON.stringify(r3));
+    assert.deepEqual(s2.suivi.deployer.map((x) => x.sha), [tete2]);
+    assert.equal(m2.fauxClaude.journal().length, 0, 'jeu déjà traité : aucune préparation');
+  });
+
+  it('ci:local rouge sur la tête : ci_rouge, rien déployé ni poussé, tête refusée sans relance ; une nouvelle tête est revérifiée', async () => {
+    const m = avecPersonne({ marqueurActif: true, ciLocal: ['rouge', 'vert'] });
+    const ancien = m.shaOrigine();
+    const tete = avancerMain(m);
+    const { deps, suivi } = serveur(m, ancien);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'ci_rouge', JSON.stringify(r));
+    assert.equal(r.sortie, 3);
+    assert.equal(suivi.deployer.length, 0);
+    assert.equal(m.shaOrigine(), tete, 'rien poussé');
+    let e = lireEtatAuto(m.dossier);
+    assert.equal(e.mainRefusee, tete);
+    assert.equal(e.empreinteTraitee, null, 'jeu non marqué traité');
+    assert.equal(alertes(m).length, 1);
+    assert.match(alertes(m)[0] as string, new RegExp(`^commit : ${tete.slice(0, 12)}$`, 'm'));
+    noter(m);
+
+    const r2 = await passer(m, deps);
+    assert.equal(r2.code, 'ci_rouge', JSON.stringify(r2));
+    assert.equal(lancementsCi(m).length, 1, 'tête déjà refusée : aucun nouveau ci:local');
+    assert.equal(alertes(m).length, 1, 'aucune nouvelle alerte');
+
+    const tete2 = avancerMain(m, 'correctif');
+    const r3 = await passer(m, deps);
+    assert.equal(r3.code, 'publie', JSON.stringify(r3));
+    assert.deepEqual(suivi.deployer.map((x) => x.sha), [tete2, m.shaOrigine()]);
+    e = lireEtatAuto(m.dossier);
+    assert.equal(e.mainRefusee, null);
+    assert.equal(e.empreinteTraitee, m.empreinte);
+  });
+
+  it('--reprendre efface la tête refusée : la même tête est revérifiée', async () => {
+    const m = monde({ marqueurActif: true, ciLocal: ['rouge', 'vert'] });
+    const ancien = m.shaOrigine();
+    const tete = avancerMain(m);
+    const { deps, suivi } = serveur(m, ancien);
+    assert.equal((await passer(m, deps)).code, 'ci_rouge');
+    assert.equal(lireEtatAuto(m.dossier).mainRefusee, tete);
+    const r = await passer(m, deps, { reprendre: true });
+    assert.equal(r.code, 'main_en_ligne', JSON.stringify(r));
+    assert.equal(lancementsCi(m).length, 2);
+    assert.deepEqual(suivi.deployer.map((x) => x.sha), [tete]);
+    assert.equal(lireEtatAuto(m.dossier).mainRefusee, null);
+  });
+
+  it('tête qui bouge pendant ci:local : main_a_avance, rien déployé ni poussé ; le passage suivant met la nouvelle tête en ligne', async () => {
+    const m = avecPersonne({ marqueurActif: true });
+    const ancien = m.shaOrigine();
+    const tete = avancerMain(m);
+    let pendant = '';
+    const { deps, suivi } = serveur(m, ancien, {}, { lancer: auPremierCi(m, () => (pendant = avancerMain(m, 'pendant'))) });
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'main_a_avance', JSON.stringify(r));
+    assert.equal(r.sortie, 3);
+    assert.equal(suivi.deployer.length, 0);
+    assert.equal(m.shaOrigine(), pendant, 'l\'origine ne porte que le commit ajouté');
+    assert.equal(git(m.origine, ['rev-parse', 'refs/heads/main^']), tete, 'rien poussé par l\'automate');
+    assert.ok(m.journal.some((l) => l.includes('main a avancé pendant la vérification de sa tête')));
+    assert.equal(lireEtatAuto(m.dossier).empreinteTraitee, null);
+    noter(m);
+
+    const r2 = await passer(m, deps);
+    assert.equal(r2.code, 'publie', JSON.stringify(r2));
+    assert.deepEqual(suivi.deployer.map((x) => x.sha), [pendant, m.shaOrigine()]);
+    assert.equal(git(m.origine, ['rev-parse', 'refs/heads/main^']), pendant);
+  });
+
+  it('pousse_non_deploye prioritaire : reprise du commit de l\'automate seul, la tête de main au passage suivant', async () => {
+    const m = monde({ marqueurActif: true });
+    const shaAutomate = m.shaOrigine();
+    semerPousse(m, shaAutomate);
+    const tete = avancerMain(m);
+    const { deps, suivi } = serveur(m, parent(m));
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'publie', JSON.stringify(r));
+    assert.deepEqual(suivi.deployer.map((x) => x.sha), [shaAutomate]);
+    assert.equal(lancementsCi(m).length, 0);
+    assert.ok(!alertes(m).some((t) => /^code : main_en_ligne$/m.test(t)));
+
+    const r2 = await passer(m, deps);
+    assert.equal(r2.code, 'main_en_ligne', JSON.stringify(r2));
+    assert.deepEqual(suivi.deployer.map((x) => x.sha), [shaAutomate, tete]);
+  });
+
+  it('gel : rien pour main ; gel qui commence pendant ci:local de main : gel, rien déployé ni poussé', async () => {
+    const m = avecPersonne({ marqueurActif: true, maintenant: '2026-12-12T09:00:00+01:00' });
+    const ancien = m.shaOrigine();
+    const tete = avancerMain(m);
+    const { deps, suivi } = serveur(m, ancien);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'gel', JSON.stringify(r));
+    assert.equal(suivi.deployer.length, 0);
+    assert.equal(suivi.etat, 0, 'aucun deploy-auto en mode publication');
+    assert.equal(lancementsCi(m).length, 1, 'seul le ci:local du jeu (à blanc)');
+    assert.equal(m.shaOrigine(), tete);
+
+    const m2 = avecPersonne({ marqueurActif: true });
+    const ancien2 = m2.shaOrigine();
+    const tete2 = avancerMain(m2);
+    let t = new Date('2026-12-09T09:00:00+01:00');
+    const s2 = serveur(m2, ancien2, {}, { maintenant: () => t, lancer: auPremierCi(m2, () => (t = new Date('2026-12-12T09:00:00+01:00'))) });
+    const r2 = await passer(m2, s2.deps);
+    assert.equal(r2.code, 'gel', JSON.stringify(r2));
+    assert.equal(r2.sortie, 3);
+    assert.equal(s2.suivi.deployer.length, 0);
+    assert.equal(m2.shaOrigine(), tete2, 'rien poussé');
+    noter(m2);
+  });
+
+  it('à blanc : main en avance, rien mis en ligne, un seul ci:local (le jeu), le journal le dit', async () => {
+    const m = avecPersonne();
+    journalEnLigneApres(m, m.shaOrigine());
+    avancerMain(m);
+    const r = await passer(m);
+    assert.equal(r.code, 'pret_a_blanc', JSON.stringify(r));
+    assert.equal(lancementsCi(m).length, 1);
+    assert.equal(nbAppelsDeploy(m), 0);
+    assert.ok(m.journal.some((l) => l.includes("l'automate la mettrait en ligne avant le jeu")));
+  });
+
+  it('déploiement de main en échec : fumée, retenu sans nouvel essai ; refus, repos puis mise en ligne au passage suivant', async () => {
+    const m = avecPersonne({ marqueurActif: true });
+    const ancien = m.shaOrigine();
+    const tete = avancerMain(m);
+    const { deps, suivi } = serveur(m, ancien, { deployer: [['resultat=smoke_echec_retour_ok']] });
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'smoke_echec_retour_ok', JSON.stringify(r));
+    assert.equal(r.sortie, 3);
+    let e = lireEtatAuto(m.dossier);
+    assert.equal(e.phase, 'retenu');
+    assert.equal(e.sha, tete);
+    assert.equal(e.empreinteTraitee, null);
+    assert.equal(m.shaOrigine(), tete, 'rien poussé');
+    noter(m);
+    const r2 = await passer(m, deps);
+    assert.equal(r2.code, 'smoke_echec_retour_ok');
+    assert.equal(suivi.deployer.length, 1, 'retenu : aucun nouvel essai');
+
+    const m2 = avecPersonne({ marqueurActif: true });
+    const ancien2 = m2.shaOrigine();
+    const tete2 = avancerMain(m2);
+    const s2 = serveur(m2, ancien2, { deployer: [['resultat=deploiement_refuse'], ['resultat=publie']] });
+    const r3 = await passer(m2, s2.deps);
+    assert.equal(r3.code, 'deploiement_refuse', JSON.stringify(r3));
+    assert.equal(r3.sortie, 3);
+    e = lireEtatAuto(m2.dossier);
+    assert.equal(e.phase, 'repos');
+    assert.equal(e.empreinteTraitee, null);
+    assert.equal(m2.shaOrigine(), tete2, 'rien poussé');
+    noter(m2);
+    const r4 = await passer(m2, s2.deps);
+    assert.equal(r4.code, 'publie', JSON.stringify(r4));
+    assert.deepEqual(s2.suivi.deployer.map((x) => x.sha), [tete2, tete2, m2.shaOrigine()]);
+    assert.equal(git(m2.origine, ['rev-parse', 'refs/heads/main^']), tete2);
+  });
+
+  it('version en ligne inconnue (courant=aucun) en publication : main_non_deploye, ni ci:local ni déploiement', async () => {
+    const m = avecPersonne({ marqueurActif: true });
+    const { deps, suivi } = scripter(m, { etat: [['courant=aucun restreint=oui', 'resultat=etat_lu']] });
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'main_non_deploye', JSON.stringify(r));
+    assert.equal(r.sortie, 3);
+    assert.equal(lancementsCi(m).length, 0);
+    assert.equal(suivi.deployer.length, 0);
+    assert.equal(lireEtatAuto(m.dossier).empreinteTraitee, null);
+    noter(m);
+  });
+});
+
 describe('table des codes après commit et garde-fous du code', () => {
   it('les résultats de deploy:auto (hors etat_lu) sont tous traduits, vers des codes connus', () => {
     for (const r of RESULTATS_DEPLOIEMENT_AUTO.filter((x) => x !== 'etat_lu')) {
@@ -741,7 +1035,7 @@ describe('table des codes après commit et garde-fous du code', () => {
   });
 
   it('chaque code possible après le commit a donné une alerte au libellé fixe', () => {
-    const codes: CodeAuto[] = ['main_a_avance', 'push_echec', 'hors_ligne', 'config_absente', 'gel', 'serveur_non_restreint', 'deploiement_refuse', 'smoke_echec_retour_ok', 'smoke_echec_retour_ko', 'verrou_pris', 'ci_inachevee'];
+    const codes: CodeAuto[] = ['main_a_avance', 'push_echec', 'hors_ligne', 'config_absente', 'gel', 'serveur_non_restreint', 'deploiement_refuse', 'smoke_echec_retour_ok', 'smoke_echec_retour_ko', 'verrou_pris', 'ci_inachevee', 'main_en_ligne'];
     for (const code of codes) {
       const t = vues.get(code);
       assert.ok(t !== undefined, `alerte observée pour ${code}`);
