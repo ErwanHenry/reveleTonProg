@@ -737,6 +737,14 @@ describe('ci:local : délai et nouvel essai (quick 261203-0kr)', () => {
     assert.equal(issueCiLocal(r(null), vide), 'rouge');
   });
 
+  it('issueCiLocal : sortie 3 de ci:local (étape ou build de test interrompu par un délai) lue comme un délai (quick 261203-jlz)', () => {
+    const vide = path.join(tmpdir(), 'rtp-aucun-verrou-jlz', '.verrou');
+    const r = (code: number | null): Parameters<typeof issueCiLocal>[0] => ({ code, signal: null, delaiDepasse: false, stdout: '', stderr: '' });
+    assert.equal(issueCiLocal(r(3), vide), 'delai');
+    assert.equal(issueCiLocal(r(1), vide), 'rouge');
+    assert.equal(issueCiLocal(r(2), vide), 'rouge');
+  });
+
   it('lancementCiLocal : groupe isolé, script ci-local dans le worktree', () => {
     const l = lancementCiLocal('/chemin/node', '/wt', { PATH: '/bin' }, DELAI_CI_MS);
     assert.deepEqual(l, { commande: '/chemin/node', args: ['scripts/ci-local.ts'], cwd: '/wt', env: { PATH: '/bin' }, delaiMs: DELAI_CI_MS, libelle: 'ci:local', isole: true });

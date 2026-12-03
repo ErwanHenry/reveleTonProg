@@ -13,8 +13,10 @@ import {
   MARQUEUR_DELAI_BUILD,
   baseIdsLock,
   cheminRecu,
+  cheminSortieEtape,
   classerSortieTests,
   ecrireRecu,
+  ecrireSortieEtape,
   executerEtapes,
   lireRecu,
   prendreVerrou,
@@ -762,5 +764,82 @@ describe('lancer : option copier (quick 261203-jlz)', () => {
     assert.equal(avecCopie.stdout, 'sortie-copiee\n');
     assert.equal(avecCopie.stderr, 'erreur-copiee\n');
     assert.deepEqual({ ...avecCopie, dureeMs: 0 }, { ...sansCopie, dureeMs: 0 });
+  });
+});
+
+describe('sortie gardée d’une étape non verte (quick 261203-jlz)', () => {
+  const SHA = 'e'.repeat(40);
+  const longue = (prefixe: string, n: number): string => Array.from({ length: n }, (_, i) => `${prefixe} ${i + 1}`).join('\n');
+
+  it('cheminSortieEtape : commit de 40 hexadécimaux et identifiant ^[a-z0-9-]+$ seulement', () => {
+    assert.equal(cheminSortieEtape('/h', SHA, 'test'), path.join('/h', '.cache', 'rtp', 'ci', `${SHA}.test.sortie.txt`));
+    assert.throws(() => cheminSortieEtape('/h', '../../etc', 'test'));
+    assert.throws(() => cheminSortieEtape('/h', SHA, '../x'));
+    assert.throws(() => cheminSortieEtape('/h', SHA, 'Test'));
+    assert.throws(() => cheminSortieEtape('/h', SHA, ''));
+  });
+
+  it('ecrireSortieEtape : 0600 dans un dossier 0700, en-tête, lignes repérées, 200 dernières lignes par section', () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'ci-local-sortie-'));
+    const stdout = [longue('ligne', 450), SORTIE_A].join('\n');
+    const chemin = ecrireSortieEtape(home, SHA, { id: 'test', nomCi: 'Lancer les tests' }, {
+      resultat: 'delai',
+      dureeMs: 1_497_000,
+      motif: 'motif du classement',
+      stdout,
+      stderr: longue('erreur', 300),
+      date: '2026-12-03T10:00:00.000Z',
+    });
+    assert.equal(chemin, cheminSortieEtape(home, SHA, 'test'));
+    assert.equal(statSync(chemin).mode & 0o777, 0o600);
+    assert.equal(statSync(path.dirname(chemin)).mode & 0o777, 0o700);
+    const texte = readFileSync(chemin, 'utf8');
+    for (const attendu of [SHA, 'test', 'Lancer les tests', 'delai', '24 min 57 s', '2026-12-03T10:00:00.000Z', 'motif du classement']) assert.ok(texte.includes(attendu), attendu);
+    const sections = texte.split(/^== /m);
+    const section = (nom: string): string[] => (sections.find((s) => s.startsWith(nom)) ?? '').split('\n').slice(1).filter((l) => l !== '');
+    const reperees = section('lignes repérées');
+    assert.ok(reperees.some((l) => l.startsWith(`${MARQUEUR_DELAI_BUILD} build « m1-production »`)));
+    assert.ok(reperees.some((l) => l.startsWith('[rtp:duree-build]')));
+    assert.ok(reperees.some((l) => l === 'ℹ fail 2'));
+    assert.ok(reperees.some((l) => l.startsWith('test at tests/dist/cas/squelette.cas.ts')));
+    assert.ok(!reperees.some((l) => l.startsWith('ligne ')));
+    const finStdout = section('fin de stdout');
+    const finStderr = section('fin de stderr');
+    assert.ok(finStdout.length <= 200 && finStdout.length > 0, String(finStdout.length));
+    assert.equal(finStderr.length, 200);
+    assert.equal(finStderr[0], 'erreur 101');
+    assert.equal(finStderr[199], 'erreur 300');
+    assert.ok(reperees.length <= 200);
+    assert.deepEqual(readdirSync(path.dirname(chemin)).filter((n) => n.includes('provisoire')), []);
+  });
+
+  it('lignes repérées plafonnées à 200', () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'ci-local-sortie-'));
+    const chemin = ecrireSortieEtape(home, SHA, { id: 'test', nomCi: 'x' }, { resultat: 'echec', dureeMs: 1, stdout: longue('test at tests/a.ts:1:1 n°', 500), stderr: '', date: 'd' });
+    const texte = readFileSync(chemin, 'utf8');
+    const reperees = (texte.split(/^== /m).find((s) => s.startsWith('lignes repérées')) ?? '').split('\n').slice(1).filter((l) => l !== '');
+    assert.equal(reperees.length, 200);
+  });
+
+  it('executerEtapes : fichier écrit pour delai et echec, ligne « sortie gardée », supprimé quand l’étape repasse ok', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'ci-local-sortie-'));
+    const lignes: string[] = [];
+    const ctx = (f: { lancer: Lanceur }) => ({ lancer: f.lancer, racine: process.cwd(), ecrire: (l: string) => lignes.push(l), sorties: { home, sha: SHA } });
+    await executerEtapes(ETAPE_TEST, ctx(lanceurSortie({ commande: 'npm test', code: 1, stdout: SORTIE_A })));
+    const cheminTest = cheminSortieEtape(home, SHA, 'test');
+    assert.match(readFileSync(cheminTest, 'utf8'), /delai/);
+    assert.ok(lignes.includes(`    sortie gardée : ${cheminTest}`), lignes.join('\n'));
+    await executerEtapes(ETAPE_CHECK, ctx(lanceurSortie({ commande: 'npm run check', code: 1, stdout: 'erreur de type\n' })));
+    assert.match(readFileSync(cheminSortieEtape(home, SHA, 'check'), 'utf8'), /erreur de type/);
+    await executerEtapes(ETAPE_TEST, ctx(fauxLanceur()));
+    assert.throws(() => statSync(cheminTest), /ENOENT/);
+  });
+
+  it('ci:local : la sortie de l’étape test en delai est gardée pour le commit courant', async () => {
+    const d = depot();
+    const { code } = await ciLocale(d, lanceurSortie({ commande: 'npm test', code: 1, stdout: SORTIE_A }));
+    assert.equal(code, 3);
+    const chemin = cheminSortieEtape(d.home, git(d.racine, 'rev-parse', 'HEAD'), 'test');
+    assert.match(readFileSync(chemin, 'utf8'), /tués par le délai du harnais/);
   });
 });

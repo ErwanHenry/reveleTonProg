@@ -48,7 +48,9 @@ export interface OptionsMonde {
    * répète). vert, rouge (code 1), verrou (verrou tenu par un processus vivant, message réel de ci-local, code 2),
    * verrou_fini (code 2 et message réel, mais l'exécution qui tenait le verrou a fini avant la relecture : plus de
    * verrou), delai (code 143, délai dépassé), delai_sale (comme delai, et laisse un fichier non suivi `ci-orphelin.txt`
-   * dans le worktree et un verrou de ci:local au pid d'un processus fini), interrompue (code 143 sans délai dépassé).
+   * dans le worktree et un verrou de ci:local au pid d'un processus fini), interrompue (code 143 sans délai dépassé),
+   * delai_etape (sortie 3 de ci:local : étape ou build de test interrompu par un délai, sans délai dépassé de notre
+   * côté ni reçu, quick 261203-jlz).
    */
   ciLocal?: ValeurCiLocal | ValeurCiLocal[];
   /** Sorties scriptées de `deploy-auto.ts etat` (une par appel, la dernière se répète). */
@@ -60,7 +62,7 @@ export interface OptionsMonde {
   sansConfigAgent?: boolean;
 }
 
-export type ValeurCiLocal = 'vert' | 'rouge' | 'verrou' | 'verrou_fini' | 'delai' | 'delai_sale' | 'interrompue';
+export type ValeurCiLocal = 'vert' | 'rouge' | 'verrou' | 'verrou_fini' | 'delai' | 'delai_sale' | 'delai_etape' | 'interrompue';
 
 export interface AppelMonde {
   commande: string;
@@ -377,6 +379,7 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
     const res = (code: number | null, stdout = '', stderr = '', delaiDepasse = false): Resultat => ({ code, signal: null, stdout, stderr, dureeMs: 0, delaiDepasse });
     if (v === 'rouge') return res(1, '', 'étape en échec');
     if (v === 'interrompue') return res(143);
+    if (v === 'delai_etape') return res(3, '', 'interrompue par un délai : Lancer les tests\n');
     if (v === 'delai' || v === 'delai_sale') {
       if (v === 'delai_sale') {
         writeFileSync(path.join(l.cwd, 'ci-orphelin.txt'), 'reste de la première exécution\n');
