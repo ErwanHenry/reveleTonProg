@@ -14,7 +14,10 @@
 //     l'automate. Motif d'un désistement (deux agents d'accord, sinon défaut fixe), statut non confirmé ou daté au mois
 //     (importé en brouillon, jamais marqué relu), identité par repli : réserves non bloquantes, dites dans l'alerte ;
 //   - le rapport local (noms, citations, coûts, raisons) reste hors dépôt, en 0600 ; le journal, les comptes et les
-//     fiches renvoyés ne contiennent que des identifiants de fiche et des nombres.
+//     fiches renvoyés ne contiennent que des identifiants de fiche et des nombres ;
+//   - décision d'Erwan du 2026-12-03 (quick 261203-ch6, « Let the automation deploy ») : en mode publication, la tête
+//     de main qui n'est pas en ligne est vérifiée par ci:local puis mise en ligne par l'automate avant le jeu
+//     (mettreMainEnLigne) ; une version en ligne qu'on ne sait pas situer reste un arrêt `main_non_deploye`.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -95,8 +98,10 @@ const MIN = 60_000;
 /**
  * Délais de ci:local (quick 261203-0kr). ci:local dure environ 22 min ; il a dépassé 60 min sous charge (une autre
  * suite npm test en parallèle). Un délai trop court gaspille toute l'exécution ; 75 min reste plus de trois fois la
- * durée normale et détecte encore un blocage. Pire cas d'un passage : 75 + 90 min, bien en dessous de l'écart entre
- * les passages de 8 h et 19 h.
+ * durée normale et détecte encore un blocage. Depuis le quick 261203-ch6, un passage peut lancer deux ci:local (tête
+ * de main, puis commit du jeu), chacun au plus 75 + 90 = 165 min : pire cas d'environ 8 h 10 hors agents, sous les
+ * écarts de 11 h et 13 h entre les passages de 8 h et 19 h ; un débordement fait reporter le passage suivant par le
+ * verrou de la veille (`verrou_pris`), jamais deux passages en même temps.
  */
 export const DELAI_CI_MS = 75 * MIN;
 export const DELAI_CI_REESSAI_MS = 90 * MIN;
@@ -240,31 +245,16 @@ export async function preparerPassage(d: DependancesAuto, p: { mode: 'a_blanc' |
   }
 }
 
-type SansRapport = Exclude<Preparation, { code: CodeArret }> | { code: 'pret'; sha: string; comptes: string; fiches: string[]; rapport: string; empreinte: string; reserves: ReserveAuto[] };
+const VERSION_INCONNUE = 'version en ligne inconnue';
 
-async function executerPassage(
-  d: DependancesAuto,
-  p: { mode: 'a_blanc' | 'publier' },
-  j: Journal,
-  note: (l: string) => void,
-  empreinte: string,
-  chemins: ReturnType<typeof cheminsAuto>,
-): Promise<SansRapport> {
+/**
+ * Dépôt à jour et worktree dédié sur origin/main, dépendances installées sans scripts si le verrou npm a changé.
+ * Lève `Arret` ; rend le sha de la tête d'origin/main. Sert à la préparation du jeu et à la mise en ligne de main.
+ */
+function worktreeSurMain(d: DependancesAuto, chemins: ReturnType<typeof cheminsAuto>, note: (l: string) => void): string {
   const wt = chemins.worktree;
-  const env = envDeBase();
   const gitDepot = (args: string[]): { status: number | null; stdout: string; stderr: string } => d.executer('git', args, { cwd: d.depot, timeoutMs: 120_000 });
-  const gitWt = (args: string[], timeoutMs = 120_000): { status: number | null; stdout: string; stderr: string } => d.executer('git', args, { cwd: wt, timeoutMs });
-  const aujourdhui = dateParis(d.maintenant());
-
-  // (1) Octets amont gardés par la veille, empreinte revérifiée.
-  const etat = lireEtat(d.dossier);
-  if (etat.dernierAmont === null || etat.derniereEmpreinte === null) return { code: 'rien_a_faire', empreinte: '' };
-  if (!existsSync(etat.dernierAmont)) throw new Arret('controle_rouge', 'octets amont gardés introuvables');
-  const octets = readFileSync(etat.dernierAmont);
-  if (sha256(octets) !== etat.derniereEmpreinte) throw new Arret('controle_rouge', "empreinte des octets amont différente de celle de l'état de la veille");
-  const amont = etat.dernierAmont;
-
-  // (2) Dépôt à jour, worktree dédié sur origin/main, dépendances installées sans scripts.
+  const gitWt = (args: string[]): { status: number | null; stdout: string; stderr: string } => d.executer('git', args, { cwd: wt, timeoutMs: 120_000 });
   if (gitDepot(['fetch', '--quiet', 'origin']).status !== 0) throw new Arret('hors_ligne', 'git fetch origin impossible');
   const tete = gitDepot(['rev-parse', 'origin/main']);
   if (tete.status !== 0) throw new Arret('controle_rouge', 'origin/main introuvable');
@@ -279,7 +269,6 @@ async function executerPassage(
     }
     if (gitDepot(['worktree', 'add', '--quiet', '--detach', wt, 'origin/main']).status !== 0) throw new Arret('controle_rouge', 'création du worktree dédié impossible');
   }
-  j.aNettoyer = true;
   note(`worktree dédié prêt sur origin/main (${teteSha.slice(0, 12)})`);
   const verrouNpm = sha256(readFileSync(path.join(wt, 'package-lock.json')));
   let gardeNpm = '';
@@ -289,22 +278,107 @@ async function executerPassage(
     gardeNpm = '';
   }
   if (gardeNpm !== verrouNpm || !existsSync(path.join(wt, 'node_modules'))) {
-    const ci = d.executer('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--silent'], { cwd: wt, timeoutMs: 10 * MIN, env });
+    const ci = d.executer('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--silent'], { cwd: wt, timeoutMs: 10 * MIN, env: envDeBase() });
     if (ci.status !== 0) throw new Arret('controle_rouge', 'npm ci a échoué dans le worktree dédié');
     ecrirePrive(chemins.lockNpm, `${verrouNpm}\n`);
     note('dépendances installées (npm ci sans scripts)');
   }
+  return teteSha;
+}
 
-  // (3) Garde de version en ligne : jamais publier des changements du site qu'une autre session n'a pas déployés.
-  const enLigne = await versionEnLigne(d, p.mode, wt);
+/**
+ * ci:local complet sur un commit exact du worktree dédié, sauf si une exécution manuelle tient le verrou. Groupe de
+ * processus isolé ; délai dépassé : un seul nouvel essai plus long, puis arrêt transitoire (quick 261203-0kr).
+ * L'automate ne supprime jamais le dossier du verrou partagé : un verrou au pid mort est repris par ci-local lui-même
+ * (IN-05). Le reçu est par SHA : celui de la tête de main ne couvre jamais le commit du jeu (quick 261203-ch6).
+ */
+async function ciLocalSurCommit(d: DependancesAuto, chemins: ReturnType<typeof cheminsAuto>, sha: string, note: (l: string) => void, fiches: string[]): Promise<void> {
+  const wt = chemins.worktree;
+  const env = envDeBase();
+  const gitWt = (args: string[]): { status: number | null; stdout: string; stderr: string } => d.executer('git', args, { cwd: wt, timeoutMs: 120_000 });
+  if (verrouTenu(chemins.verrouCi)) throw new Arret('verrou_pris', 'ci:local est déjà en cours (verrou tenu)', fiches);
+  let ci = await d.lancer(lancementCiLocal(d.node, wt, env, DELAI_CI_MS));
+  let issue = issueCiLocal(ci, chemins.verrouCi);
+  if (issue === 'delai') {
+    // Le Lanceur isolé a déjà tué tout le groupe de la première exécution avant de rendre son résultat.
+    note(`ci:local : délai de ${DELAI_CI_MS / MIN} min dépassé, processus arrêtés, nouvel essai avec ${DELAI_CI_REESSAI_MS / MIN} min`);
+    if (verrouTenu(chemins.verrouCi)) throw new Arret('verrou_pris', 'ci:local : verrou tenu par une autre exécution avant le nouvel essai', fiches);
+    if (gitWt(['reset', '--hard', '--quiet', sha]).status !== 0) throw new Arret('controle_rouge', 'remise du worktree sur le commit impossible avant le nouvel essai', fiches);
+    gitWt(['clean', '-fdq']);
+    const reste = gitWt(['status', '--porcelain', '--untracked-files=all']);
+    const tete = gitWt(['rev-parse', 'HEAD']);
+    if (reste.status !== 0 || reste.stdout.trim() !== '' || tete.stdout.trim() !== sha) throw new Arret('controle_rouge', 'worktree non propre ou hors du commit avant le nouvel essai de ci:local', fiches);
+    ci = await d.lancer(lancementCiLocal(d.node, wt, env, DELAI_CI_REESSAI_MS));
+    issue = issueCiLocal(ci, chemins.verrouCi);
+    if (issue === 'delai') throw new Arret('ci_inachevee', `ci:local : délai dépassé deux fois (${DELAI_CI_MS / MIN} puis ${DELAI_CI_REESSAI_MS / MIN} min)`, fiches);
+  }
+  if (issue === 'verrou') throw new Arret('verrou_pris', 'ci:local a trouvé le verrou tenu', fiches);
+  if (issue === 'interrompue') throw new Arret('ci_inachevee', `ci:local arrêté de l'extérieur (code ${String(ci.code)}, signal ${String(ci.signal)})`, fiches);
+  if (issue === 'rouge') throw new Arret('ci_rouge', `ci:local en échec (code ${String(ci.code)})`, fiches);
+  const recu = verifierRecu(d.home, sha);
+  if (!recu.ok) throw new Arret('ci_rouge', `reçu de ci:local refusé : ${recu.motif}`, fiches);
+  note('ci:local complet et vert sur ce commit');
+}
+
+type Situation = { etat: 'a_jour' } | { etat: 'en_retard'; courant: string; raison: string } | { etat: 'inconnu'; raison: string };
+
+/**
+ * Situe la version en ligne par rapport à la tête de main (quick 261203-ch6). `a_jour` : la tête est en ligne, ou le
+ * site n'a pas changé depuis la version en ligne. `en_retard` : version en ligne ancêtre connu de la tête et site
+ * changé depuis. `inconnu` : aucune version courante, commit absent de l'historique ou hors de la lignée de la tête.
+ */
+async function situerEnLigne(d: DependancesAuto, mode: 'a_blanc' | 'publier', wt: string, tete: string): Promise<Situation> {
+  const enLigne = await versionEnLigne(d, mode, wt);
   if (!enLigne.ok) throw new Arret(enLigne.code, 'version en ligne illisible');
-  if (enLigne.courant === null) {
-    if (p.mode === 'publier') throw new Arret('main_non_deploye', 'version en ligne inconnue : site considéré comme touché par prudence');
-    note('avertissement : version en ligne inconnue (journal local sans ligne), poursuite à blanc');
-  } else {
-    const chemins_hors_site = lireCheminsHorsSite(readFileSync(path.join(wt, '.github', 'workflows', 'ci.yml'), 'utf8'));
-    const t = await siteTouche(d.lancer, wt, enLigne.courant, teteSha, chemins_hors_site);
-    if (t.touche) throw new Arret('main_non_deploye', t.raison);
+  const courant = enLigne.courant;
+  if (courant === null) return { etat: 'inconnu', raison: VERSION_INCONNUE };
+  if (courant === tete) return { etat: 'a_jour' };
+  if (d.executer('git', ['merge-base', '--is-ancestor', courant, tete], { cwd: wt, timeoutMs: 120_000 }).status !== 0) {
+    return { etat: 'inconnu', raison: `version en ligne ${courant.slice(0, 12)} absente de l'historique ou hors de la lignée de main` };
+  }
+  const horsSite = lireCheminsHorsSite(readFileSync(path.join(wt, '.github', 'workflows', 'ci.yml'), 'utf8'));
+  const t = await siteTouche(d.lancer, wt, courant, tete, horsSite);
+  return t.touche ? { etat: 'en_retard', courant, raison: t.raison } : { etat: 'a_jour' };
+}
+
+type SansRapport = Exclude<Preparation, { code: CodeArret }> | { code: 'pret'; sha: string; comptes: string; fiches: string[]; rapport: string; empreinte: string; reserves: ReserveAuto[] };
+
+async function executerPassage(
+  d: DependancesAuto,
+  p: { mode: 'a_blanc' | 'publier' },
+  j: Journal,
+  note: (l: string) => void,
+  empreinte: string,
+  chemins: ReturnType<typeof cheminsAuto>,
+): Promise<SansRapport> {
+  const wt = chemins.worktree;
+  const env = envDeBase();
+  const gitWt = (args: string[], timeoutMs = 120_000): { status: number | null; stdout: string; stderr: string } => d.executer('git', args, { cwd: wt, timeoutMs });
+  const aujourdhui = dateParis(d.maintenant());
+
+  // (1) Octets amont gardés par la veille, empreinte revérifiée.
+  const etat = lireEtat(d.dossier);
+  if (etat.dernierAmont === null || etat.derniereEmpreinte === null) return { code: 'rien_a_faire', empreinte: '' };
+  if (!existsSync(etat.dernierAmont)) throw new Arret('controle_rouge', 'octets amont gardés introuvables');
+  const octets = readFileSync(etat.dernierAmont);
+  if (sha256(octets) !== etat.derniereEmpreinte) throw new Arret('controle_rouge', "empreinte des octets amont différente de celle de l'état de la veille");
+  const amont = etat.dernierAmont;
+
+  // (2) Dépôt à jour, worktree dédié sur origin/main, dépendances installées sans scripts.
+  const teteSha = worktreeSurMain(d, chemins, note);
+  j.aNettoyer = true;
+
+  // (3) Garde de version en ligne (décision d'Erwan du 2026-12-03, quick 261203-ch6) : en mode publication, la tête de
+  // main a déjà été mise en ligne par le passage (mettreMainEnLigne) avant la préparation. Une tête de nouveau en avance
+  // ici (course entre les deux) donne `main_a_avance` ; une version en ligne qu'on ne sait pas situer donne
+  // `main_non_deploye`. À blanc : journal seulement, jamais d'arrêt, pour une répétition fidèle au mode publication.
+  const situation = await situerEnLigne(d, p.mode, wt, teteSha);
+  if (situation.etat === 'inconnu') {
+    if (p.mode === 'publier') throw new Arret('main_non_deploye', situation.raison);
+    note(situation.raison === VERSION_INCONNUE ? 'avertissement : version en ligne inconnue (journal local sans ligne), poursuite à blanc' : `avertissement : ${situation.raison}, poursuite à blanc`);
+  } else if (situation.etat === 'en_retard') {
+    if (p.mode === 'publier') throw new Arret('main_a_avance', `${situation.raison} : main a avancé depuis sa vérification par ce passage`);
+    note(`à blanc : main ${teteSha.slice(0, 12)} n'est pas en ligne (${situation.raison}) ; en mode publication, l'automate la mettrait en ligne avant le jeu`);
   }
 
   // (4) Répétition à blanc de l'import, gardes connues avant tout calcul coûteux. Depuis le 2026-12-01, un désistement
@@ -516,31 +590,8 @@ async function executerPassage(
   j.aNettoyer = false;
   note(`commit local ${sha.slice(0, 12)}`);
 
-  // (14) ci:local complet sur ce commit exact, sauf si une exécution manuelle tient le verrou. Groupe de processus
-  // isolé ; délai dépassé : un seul nouvel essai plus long, puis arrêt transitoire (quick 261203-0kr). L'automate ne
-  // supprime jamais le dossier du verrou partagé : un verrou au pid mort est repris par ci-local lui-même (IN-05).
-  if (verrouTenu(chemins.verrouCi)) throw new Arret('verrou_pris', 'ci:local est déjà en cours (verrou tenu)', j.fiches);
-  let ci = await d.lancer(lancementCiLocal(d.node, wt, env, DELAI_CI_MS));
-  let issue = issueCiLocal(ci, chemins.verrouCi);
-  if (issue === 'delai') {
-    // Le Lanceur isolé a déjà tué tout le groupe de la première exécution avant de rendre son résultat.
-    note(`ci:local : délai de ${DELAI_CI_MS / MIN} min dépassé, processus arrêtés, nouvel essai avec ${DELAI_CI_REESSAI_MS / MIN} min`);
-    if (verrouTenu(chemins.verrouCi)) throw new Arret('verrou_pris', 'ci:local : verrou tenu par une autre exécution avant le nouvel essai', j.fiches);
-    if (gitWt(['reset', '--hard', '--quiet', sha]).status !== 0) throw new Arret('controle_rouge', 'remise du worktree sur le commit impossible avant le nouvel essai', j.fiches);
-    gitWt(['clean', '-fdq']);
-    const reste = gitWt(['status', '--porcelain', '--untracked-files=all']);
-    const tete = gitWt(['rev-parse', 'HEAD']);
-    if (reste.status !== 0 || reste.stdout.trim() !== '' || tete.stdout.trim() !== sha) throw new Arret('controle_rouge', 'worktree non propre ou hors du commit avant le nouvel essai de ci:local', j.fiches);
-    ci = await d.lancer(lancementCiLocal(d.node, wt, env, DELAI_CI_REESSAI_MS));
-    issue = issueCiLocal(ci, chemins.verrouCi);
-    if (issue === 'delai') throw new Arret('ci_inachevee', `ci:local : délai dépassé deux fois (${DELAI_CI_MS / MIN} puis ${DELAI_CI_REESSAI_MS / MIN} min)`, j.fiches);
-  }
-  if (issue === 'verrou') throw new Arret('verrou_pris', 'ci:local a trouvé le verrou tenu', j.fiches);
-  if (issue === 'interrompue') throw new Arret('ci_inachevee', `ci:local arrêté de l'extérieur (code ${String(ci.code)}, signal ${String(ci.signal)})`, j.fiches);
-  if (issue === 'rouge') throw new Arret('ci_rouge', `ci:local en échec (code ${String(ci.code)})`, j.fiches);
-  const recu = verifierRecu(d.home, sha);
-  if (!recu.ok) throw new Arret('ci_rouge', `reçu de ci:local refusé : ${recu.motif}`, j.fiches);
-  note('ci:local complet et vert sur ce commit');
+  // (14) ci:local complet sur ce commit exact (ciLocalSurCommit).
+  await ciLocalSurCommit(d, chemins, sha, note, j.fiches);
 
   return { code: 'pret', sha, comptes: j.comptes, fiches: j.fiches, rapport: '', empreinte, reserves: j.reserves };
 }
@@ -626,7 +677,7 @@ export const SUITE_DEPLOIEMENT: Record<string, { code: CodeAuto; phase: PhaseAut
 };
 
 /** Issues qui sont annoncées à chaque fois (une publication n'est jamais « déjà dite »). */
-const TOUJOURS_ANNONCEES: readonly CodeAuto[] = ['publie', 'deja_en_ligne'];
+const TOUJOURS_ANNONCEES: readonly CodeAuto[] = ['publie', 'deja_en_ligne', 'main_en_ligne'];
 const SHA40 = /^[0-9a-f]{40}$/;
 const REPORTS_VERROU_ALERTE = 3;
 
@@ -805,6 +856,92 @@ async function refuserReprise(p: Passage, sha: string): Promise<ResultatAuto> {
   return termine(p, 'deploiement_refuse', 3, sha, p.etat.rapport);
 }
 
+/**
+ * Mise en ligne de la tête de main par l'automate (quick 261203-ch6). Décision d'Erwan du 2026-12-03, ses mots :
+ * « Let the automation deploy ». En mode publication, quand la tête d'origin/main n'est pas la version en ligne et que
+ * le site a changé depuis celle-ci (version en ligne ancêtre connu de la tête), l'automate lance ci:local complet sur
+ * cette tête exacte, rejoue le gel, refait un fetch et vérifie qu'origin/main est toujours ce commit, puis lance
+ * `deploy-auto deployer <tête>`. Ensuite seulement le jeu est traité, et son commit part de cette tête.
+ *
+ * Le reçu de ci:local est par SHA : il ne couvre jamais le commit du jeu, qui passe son propre ci:local. Durée du pire
+ * passage (bornes des délais) : environ 3 h 55 pour main, environ 8 h 10 hors agents avec le jeu ; les passages sont
+ * espacés de 11 h et 13 h, et un passage qui déborde fait reporter le suivant par le verrou de la veille.
+ *
+ * Un arrêt ici ne marque jamais le jeu traité (ni `empreinteTraitee` ni `empreinteEnCours` ne changent). Une tête dont
+ * ci:local est rouge est retenue (`mainRefusee`) et n'est plus relancée tant qu'elle reste la tête, sauf `--reprendre`.
+ */
+async function mettreMainEnLigne(p: Passage): Promise<{ arret: ResultatAuto } | { deployee: string | null }> {
+  const { d, chemins } = p;
+  const note = (l: string): void => d.journal(`auto : ${l}`);
+  const arreter = async (code: CodeAuto, sha: string | null): Promise<{ arret: ResultatAuto }> => {
+    await alerter(p, { code, empreinte: lireEtat(d.dossier).derniereEmpreinte, sha, mode: 'publier' });
+    return { arret: termine(p, code, 3, sha, null) };
+  };
+  let tete: string;
+  let situation: Situation;
+  try {
+    tete = worktreeSurMain(d, chemins, note);
+    situation = await situerEnLigne(d, 'publier', chemins.worktree, tete);
+  } catch (e) {
+    if (e instanceof Arret) return arreter(e.code, null);
+    throw e;
+  }
+  if (situation.etat === 'a_jour') return { deployee: null };
+  if (situation.etat === 'inconnu') {
+    note(`${situation.raison} : l'automate ne remplace pas une version qu'il ne sait pas situer`);
+    return arreter('main_non_deploye', tete);
+  }
+  if (p.etat.mainRefusee === tete) {
+    note(`tête de main ${tete.slice(0, 12)} déjà refusée par ci:local : non revérifiée avant --reprendre`);
+    return arreter('ci_rouge', tete);
+  }
+  note(`main ${tete.slice(0, 12)} n'est pas en ligne (${situation.raison}) : ci:local sur la tête, puis mise en ligne`);
+  try {
+    await ciLocalSurCommit(d, chemins, tete, note, []);
+  } catch (e) {
+    if (!(e instanceof Arret)) throw e;
+    if (e.code === 'ci_rouge') {
+      // Nouvelle tête refusée : toujours annoncée, même si la précédente l'a déjà été sous la même empreinte.
+      p.etat.mainRefusee = tete;
+      p.etat.derniereAlerte = null;
+    }
+    return arreter(e.code, tete);
+  }
+  // Gel rejoué après ci:local, avant toute mise en ligne.
+  if (evaluerGelAuto(d.maintenant()).gele) return arreter('gel', tete);
+  // Contrôle de la tête : jamais de déploiement d'un commit qui n'est pas la tête d'origin/main.
+  const git = (args: string[], cwd: string): { status: number | null; stdout: string } => d.executer('git', args, { cwd, timeoutMs: 120_000 });
+  if (git(['fetch', '--quiet', 'origin'], d.depot).status !== 0) return arreter('hors_ligne', tete);
+  const origine = git(['rev-parse', 'origin/main'], d.depot);
+  if (origine.status !== 0 || origine.stdout.trim() !== tete) {
+    note("main a avancé pendant la vérification de sa tête : rien n'est mis en ligne");
+    return arreter('main_a_avance', tete);
+  }
+  if (git(['rev-parse', 'HEAD'], chemins.worktree).stdout.trim() !== tete) return arreter('controle_rouge', tete);
+  const r = d.executer(d.node, ['scripts/deploy-auto.ts', 'deployer', tete], { cwd: chemins.worktree, timeoutMs: 45 * MIN, env: envDeBase() });
+  const resultat = lireResultat(`${r.stdout}\n${r.stderr}`, r.status);
+  if (resultat === 'publie') {
+    p.etat.mainRefusee = null;
+    await alerter(p, { code: 'main_en_ligne', empreinte: lireEtat(d.dossier).derniereEmpreinte, sha: tete, mode: 'publier' });
+    sauver(p, 'main_en_ligne');
+    note(`main ${tete.slice(0, 12)} mise en ligne`);
+    return { deployee: tete };
+  }
+  if (resultat === 'deja_en_ligne') {
+    note(`main ${tete.slice(0, 12)} déjà en ligne`);
+    return { deployee: null };
+  }
+  const suite = SUITE_DEPLOIEMENT[resultat] ?? (SUITE_DEPLOIEMENT.deploiement_refuse as { code: CodeAuto; phase: PhaseAuto });
+  if (suite.phase === 'retenu') {
+    // Fumée en échec ou serveur non restreint : examen humain, comme pour un commit de l'automate.
+    p.etat.phase = 'retenu';
+    p.etat.sha = tete;
+  }
+  // Gel, verrou, hors ligne, refus, config absente : phase laissée au repos (aucun commit de l'automate à reprendre),
+  // le passage suivant revérifie main.
+  return arreter(suite.code, tete);
+}
+
 export async function executerPassageAuto(d: DependancesAuto, o: OptionsAuto = {}): Promise<ResultatAuto> {
   const gel = evaluerGelAuto(d.maintenant());
   const calcul = modeAuto({ home: d.home, dossier: d.dossier, gel });
@@ -869,6 +1006,7 @@ export async function executerPassageAuto(d: DependancesAuto, o: OptionsAuto = {
       p.etat.empreinteEnCours = null;
       p.etat.empreinteTraitee = null;
       p.etat.derniereAlerte = null;
+      p.etat.mainRefusee = null;
     }
     // (5) Reprise d'un commit poussé mais non déployé, ou état retenu.
     if (p.etat.phase === 'pousse_non_deploye') return await reprendreDeploiement(p, gel);
@@ -878,15 +1016,24 @@ export async function executerPassageAuto(d: DependancesAuto, o: OptionsAuto = {
       sauver(p, code);
       return { code, sortie: 3, sha: p.etat.sha, rapport: p.etat.rapport };
     }
+    // (5 bis) Mise en ligne de la tête de main si elle n'est pas en ligne (mode publication, quick 261203-ch6), même
+    // quand le jeu n'a rien à faire. À blanc : rien ici, la préparation le dit au journal.
+    let mainDeployee: string | null = null;
+    if (mode === 'publier') {
+      const mise = await mettreMainEnLigne(p);
+      if ('arret' in mise) return mise.arret;
+      mainDeployee = mise.deployee;
+    }
+    const sansJeu = (): ResultatAuto => termine(p, mainDeployee !== null ? 'main_en_ligne' : 'rien_a_faire', 0, mainDeployee, null);
     // (6) Rien de nouveau depuis la veille, ou jeu déjà traité.
     const empreinte = empreinteVeille();
-    if (empreinte === null || empreinte === p.etat.empreinteTraitee) return termine(p, 'rien_a_faire', 0, null, null);
+    if (empreinte === null || empreinte === p.etat.empreinteTraitee) return sansJeu();
 
     // (7) Préparation jusqu'au commit testé.
     const prep = await preparerPassage(d, { mode });
     if (prep.code === 'rien_a_faire') {
       p.etat.empreinteTraitee = prep.empreinte || empreinte;
-      return termine(p, 'rien_a_faire', 0, null, null);
+      return sansJeu();
     }
     if (prep.code !== 'pret') {
       await alerter(p, { code: prep.code, empreinte: prep.empreinte, comptes: prep.comptes, rapport: prep.rapport, fiches: prep.fiches });

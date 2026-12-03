@@ -1,7 +1,9 @@
 // Mise à jour autonome des statuts (phase 10.3) : liste fermée des issues et des arrêts de l'automate.
 // Aucune dépendance. Chaque code a un libellé fixe (alertes-auto.ts) ; aucun texte libre ne sort de l'automate.
 
-export const CODES_ISSUE = ['publie', 'pret_a_blanc', 'rien_a_faire', 'deja_en_ligne'] as const;
+// `main_en_ligne` (quick 261203-ch6, décision d'Erwan du 2026-12-03) : la tête de main, vérifiée par ci:local, a été mise
+// en ligne par l'automate avant le traitement du jeu.
+export const CODES_ISSUE = ['publie', 'pret_a_blanc', 'rien_a_faire', 'deja_en_ligne', 'main_en_ligne'] as const;
 
 // `motif_a_decider` et `date_au_mois` retirés le 2026-12-01 (quick 261201-f0h, décision d'Erwan) : un désistement ou
 // une date au mois ne s'arrêtent plus, ils deviennent des réserves (reserves-auto.ts). Un ancien état qui les porte les

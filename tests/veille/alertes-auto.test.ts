@@ -26,16 +26,20 @@ function fauxExecuter(): { executer: Executer; appels: string[][] } {
 }
 
 describe('codes fermés', () => {
-  it('24 arrêts, 4 issues, disjoints ; motif_a_decider et date_au_mois retirés (décision du 2026-12-01)', () => {
+  it('24 arrêts, 5 issues (main_en_ligne ajoutée par le quick 261203-ch6), disjoints ; motif_a_decider et date_au_mois retirés (décision du 2026-12-01)', () => {
     assert.equal(CODES_ARRET.length, 24);
     for (const c of ['motif_a_decider', 'date_au_mois']) {
       assert.ok(!(CODES_ARRET as readonly string[]).includes(c), c);
       assert.ok(!Object.hasOwn(LIBELLES, c), c);
       assert.ok(!estCodeAuto(c), c);
     }
-    assert.equal(CODES_ISSUE.length, 4);
+    assert.equal(CODES_ISSUE.length, 5);
+    assert.ok((CODES_ISSUE as readonly string[]).includes('main_en_ligne'));
     for (const c of CODES_ISSUE) assert.ok(!(CODES_ARRET as readonly string[]).includes(c));
-    assert.equal(Object.keys(LIBELLES).length, 28);
+    assert.equal(Object.keys(LIBELLES).length, 29);
+    // Quick 261203-ch6 : libellés de la mise en ligne de main par l'automate et de la version en ligne non située.
+    assert.equal(LIBELLES.main_en_ligne, 'main mise en ligne (tête de main vérifiée par ci:local)');
+    assert.equal(LIBELLES.main_non_deploye, "version en ligne inconnue ou hors de la lignée de main : l'automate ne la remplace pas sans examen");
   });
   it('IN-03 : perimetre_ecriture n\'accuse pas l\'agent ; reprise sans marqueur dite « mode à blanc », pas « gel »', () => {
     assert.doesNotMatch(LIBELLES.perimetre_ecriture, /agent/);

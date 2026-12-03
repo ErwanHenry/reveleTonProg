@@ -48,7 +48,7 @@ describe('état de l\'automate', () => {
   });
   it('écriture en 0600, aller-retour, etat.json non touché', () => {
     const d = tmp();
-    const e = { ...ETAT_AUTO_VIDE, phase: 'pousse_non_deploye' as const, sha: 'b'.repeat(40), dernierCode: 'publie' as const };
+    const e = { ...ETAT_AUTO_VIDE, phase: 'pousse_non_deploye' as const, sha: 'b'.repeat(40), dernierCode: 'publie' as const, mainRefusee: 'd'.repeat(40) };
     ecrireEtatAuto(d, e);
     assert.equal(statSync(cheminEtatAuto(d)).mode & 0o777, 0o600);
     assert.deepEqual(lireEtatAuto(d), e);
@@ -68,6 +68,18 @@ describe('état de l\'automate', () => {
     const e = lireEtatAuto(d);
     assert.deepEqual(e.reserves, []);
     assert.equal(e.phase, 'repos');
+  });
+  it('tête de main refusée (quick 261203-ch6) : sha40 ou null, ancien fichier sans le champ lu à null', () => {
+    const d = tmp();
+    assert.equal(ETAT_AUTO_VIDE.mainRefusee, null);
+    writeFileSync(cheminEtatAuto(d), JSON.stringify({ version: 1, mainRefusee: 'xyz' }));
+    assert.equal(lireEtatAuto(d).mainRefusee, null);
+    writeFileSync(cheminEtatAuto(d), JSON.stringify({ version: 1, phase: 'repos' }));
+    assert.equal(lireEtatAuto(d).mainRefusee, null);
+    ecrireEtatAuto(d, { ...ETAT_AUTO_VIDE, mainRefusee: 'd'.repeat(40) });
+    assert.equal(lireEtatAuto(d).mainRefusee, 'd'.repeat(40));
+    assert.ok(lignesEtatAuto({ ...ETAT_AUTO_VIDE, mainRefusee: 'd'.repeat(40) }).includes('Tête de main refusée par ci:local : dddddddddddd'));
+    assert.ok(lignesEtatAuto(ETAT_AUTO_VIDE).includes('Tête de main refusée par ci:local : aucune'));
   });
   it('lignes sans secret ni chemin de configuration', () => {
     const t = lignesEtatAuto({ ...ETAT_AUTO_VIDE, sha: 'c'.repeat(40), boite: ['a', 'b'] }).join('\n');
