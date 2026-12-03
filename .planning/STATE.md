@@ -111,6 +111,7 @@ None yet.
 | 261201-wmq | Sortie automatique des thèmes d'une personne qui se désiste : publier ignore ses mesures, pilote aligné, réserve de l'automate (décision d'Erwan du 2026-12-01) | 2026-12-02 | cca1ced | [261201-wmq-sortie-des-themes-apres-desistement](./quick/261201-wmq-sortie-des-themes-apres-desistement/) |
 | 261203-0kr | Sources longues (extraits autour du nom, contrôles sur le texte complet) et délai de ci:local jamais rouge (réessai unique, arrêt transitoire ci_inachevee) | 2026-12-03 | 08c621e | [261203-0kr-sources-longues-et-delai-ci](./quick/261203-0kr-sources-longues-et-delai-ci/) |
 | 261203-ch6 | L'automate met lui-même main en ligne (ci:local sur la tête, deploy:auto, alerte main_en_ligne) avant de traiter le jeu (décision d'Erwan du 2026-12-03) | 2026-12-03 | 7d873cb | [261203-ch6-mise-en-ligne-de-main-par-l-automate](./quick/261203-ch6-mise-en-ligne-de-main-par-l-automate/) |
+| 261203-jlz | Faux rouges sous charge : maintenance git du gabarit de test coupée, sous-commande de l'automate tuée par délai = arrêt transitoire controle_inacheve, sortie gardée et code 3 de ci:local | 2026-12-03 | f857aec | [261203-jlz-faux-rouge-des-builds-sous-charge](./quick/261203-jlz-faux-rouge-des-builds-sous-charge/) |
 
 ## Deferred Items
 
