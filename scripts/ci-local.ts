@@ -4,6 +4,9 @@
 // Usage : npm run ci:local [-- --etapes <id,id>] [-- --liste] [-- --aide]
 // Ne pas lancer en même temps qu'un autre build ou npm test dans le même dossier (un verrou l'empêche entre deux
 // ci:local).
+// Sortie d'une étape en échec ou en délai : ~/.cache/rtp/ci/<commit>.<étape>.sortie.txt (quick 261203-jlz).
+// Codes de sortie : 0 vert, 1 une étape en échec, 2 usage ou verrou, 3 aucune étape en échec mais au moins une
+// interrompue par un délai (étape, ou build de test tué par le délai du harnais tests/dist) (quick 261203-jlz).
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -26,7 +29,8 @@ const AIDE = `Usage : npm run ci:local [-- --etapes <id,id>] [-- --liste] [-- --
   --liste  : affiche chaque identifiant d'étape et le nom de l'étape de ci.yml qu'elle rejoue
   Reçu : ~/.cache/rtp/ci/<commit>.json, écrit seulement pour un arbre propre et un HEAD immobile.
   Codes de sortie : 0 toutes les étapes lancées sont vertes, 1 une étape a échoué, 2 usage, Node autre que 24,
-  pas un dépôt git, ou une autre exécution en cours.`;
+  pas un dépôt git, ou une autre exécution en cours, 3 aucune étape en échec mais au moins une interrompue par un
+  délai (étape, ou build de test tué par le délai du harnais tests/dist).`;
 
 export class Sortie extends Error {
   readonly code: 1 | 2;
@@ -132,14 +136,20 @@ async function executerSansCapture(argv: string[], deps: Dependances, ecrire: (l
     if (partiel) ecrire('Exécution partielle (--etapes) : reçu partiel, jamais valide pour un déploiement');
     if (!propreDebut) ecrire('Attention : arbre de travail non propre, aucun reçu ne sera écrit');
 
-    const bilan = await executerEtapes(etapes, { lancer, racine, ecrire });
+    // Sortie des étapes non vertes gardée dès que le commit est lisible, même sur un arbre non propre : c'est un
+    // diagnostic, pas un reçu (quick 261203-jlz).
+    const sorties = /^[0-9a-f]{40}$/.test(head) ? { home, sha: head } : undefined;
+    const bilan = await executerEtapes(etapes, { lancer, racine, ecrire, sorties });
 
     const headFin = (await git(lancer, racine, ['rev-parse', 'HEAD'])).sortie;
     const propreFin = await arbrePropre(lancer, racine);
     const echecs = bilan.etapes.filter((e) => e.resultat === 'echec');
+    const delais = bilan.etapes.filter((e) => e.resultat === 'delai');
 
     ecrire('');
-    ecrire(`Bilan : ${bilan.etapes.length - echecs.length} étape(s) sans échec, ${echecs.length} en échec, durée totale ${duree(Date.now() - debut)}`);
+    ecrire(
+      `Bilan : ${bilan.etapes.length - echecs.length - delais.length} étape(s) sans échec, ${echecs.length} en échec, ${delais.length} interrompue(s) par un délai, durée totale ${duree(Date.now() - debut)}`,
+    );
     if (headFin !== head) {
       ecrire('HEAD a changé pendant l\'exécution : aucun reçu');
     } else if (!propreDebut || !propreFin) {
@@ -167,7 +177,8 @@ async function executerSansCapture(argv: string[], deps: Dependances, ecrire: (l
       ecrire('Tests navigateur en échec : le rapport Playwright est dans playwright-report/ (npx playwright show-report)');
     }
     for (const e of echecs) ecrire(`en échec : ${e.nomCi}`);
-    return echecs.length > 0 ? 1 : 0;
+    for (const e of delais) ecrire(`interrompue par un délai : ${e.nomCi}`);
+    return echecs.length > 0 ? 1 : delais.length > 0 ? 3 : 0;
   } finally {
     process.removeListener('SIGINT', surSignal);
     process.removeListener('SIGTERM', surSignal);

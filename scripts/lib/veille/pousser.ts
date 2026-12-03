@@ -14,7 +14,15 @@ export const cheminConfigPush = (home: string): string => path.join(home, '.conf
 
 export type ConfigPush = { mode: 'cle'; depot: string; cle: string; knownHosts: string } | { mode: 'jeton'; depot: string; jetonFichier: string };
 
-export type ExecuterEnv = (commande: string, args: string[], options?: { cwd?: string; timeoutMs?: number; env?: Record<string, string> }) => { status: number | null; stdout: string; stderr: string };
+/**
+ * Lancement synchrone d'une sous-commande. `delaiDepasse` (quick 261203-jlz) : vrai quand la commande a été tuée par
+ * son délai (spawnSync, ETIMEDOUT) ; l'automate en fait un arrêt transitoire, jamais un contrôle rouge.
+ */
+export type ExecuterEnv = (
+  commande: string,
+  args: string[],
+  options?: { cwd?: string; timeoutMs?: number; env?: Record<string, string> },
+) => { status: number | null; stdout: string; stderr: string; delaiDepasse?: boolean };
 
 const DEPOT = /^(git@github\.com:|https:\/\/github\.com\/)ErwanHenry\/reveleTonProg\.git$/;
 

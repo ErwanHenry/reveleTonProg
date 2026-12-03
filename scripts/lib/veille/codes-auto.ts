@@ -17,6 +17,9 @@ export const CODES_ARRET = [
   'volume_anormal',
   'programme_signale',
   'controle_rouge',
+  // Quick 261203-jlz : une sous-commande de la préparation (git, npm ci, import, contrôle, validation) tuée par son
+  // délai, sous charge ; jamais une sortie non nulle (qui reste `controle_rouge`). Transitoire.
+  'controle_inacheve',
   'doute_agent',
   'source_inaccessible',
   'ci_rouge',
@@ -50,6 +53,7 @@ export const CODES_TRANSITOIRES: readonly CodeAuto[] = [
   'push_echec',
   'verrou_pris',
   'ci_inachevee',
+  'controle_inacheve',
   'config_absente',
   'deploiement_refuse',
   'hors_ligne',

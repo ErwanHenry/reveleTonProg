@@ -20,7 +20,7 @@ import { ETAT_AUTO_VIDE, cheminEtatAuto, ecrireEtatAuto, lireEtatAuto, lireRepor
 import { dossierVerrou } from '../../scripts/lib/veille/etat.ts';
 import { cheminsAuto } from '../../scripts/lib/veille/mode-auto.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
-import { creerMondeAuto, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
+import { creerMondeAuto, DELAIS_MONDE, lignePersonneFictive, sortieAgent, sortieMotif } from '../helpers/monde-auto.ts';
 import type { AppelMonde, JeuAmont, MondeAuto, OptionsMonde } from '../helpers/monde-auto.ts';
 import { REPO_ROOT } from '../helpers/validate-yaml.ts';
 
@@ -1052,5 +1052,82 @@ describe('table des codes après commit et garde-fous du code', () => {
     const iDeploy = src.indexOf('return await deployer(p, prep.sha)');
     assert.ok(iEtat > 0 && iDeploy > iEtat);
     assert.ok(existsSync(path.join(REPO_ROOT, 'scripts', 'deploy-auto.ts')));
+  });
+});
+
+describe('ci:local sortie 3 (quick 261203-jlz)', () => {
+  const lancementsCi = (m: MondeAuto): AppelMonde[] => m.appels().filter((a) => (a.args[0] ?? '').endsWith('scripts/ci-local.ts'));
+
+  it('sortie 3 puis vert : publié, deux lancements isolés (75 puis 90 min)', async () => {
+    const m = avecPersonne({ marqueurActif: true, ciLocal: ['delai_etape', 'vert'] });
+    const avant = m.shaOrigine();
+    const { deps } = scripter(m);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'publie', JSON.stringify(r));
+    assert.notEqual(m.shaOrigine(), avant);
+    assert.deepEqual(lancementsCi(m).map((a) => [a.delaiMs, a.isole]), [[DELAI_CI_MS, true], [DELAI_CI_REESSAI_MS, true]]);
+  });
+
+  it('sortie 3 deux fois : ci_inachevee transitoire (sortie 3, rien poussé, jeu non marqué traité), puis le passage suivant publie', async () => {
+    const m = avecPersonne({ marqueurActif: true, ciLocal: ['delai_etape', 'delai_etape', 'vert'] });
+    const avant = m.shaOrigine();
+    const { deps } = scripter(m);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'ci_inachevee', JSON.stringify(r));
+    assert.equal(r.sortie, 3);
+    assert.equal(m.shaOrigine(), avant, 'rien poussé');
+    assert.notEqual(lireEtatAuto(m.dossier).empreinteTraitee, m.empreinte, 'jeu non marqué traité');
+    const a = alertes(m);
+    assert.equal(a.length, 1);
+    assert.equal((a[0] as string).split('\n')[0], `Mise à jour autonome : ${LIBELLES.ci_inachevee}`);
+    noter(m);
+    const r2 = await passer(m, deps);
+    assert.equal(r2.code, 'publie', JSON.stringify(r2));
+    assert.notEqual(m.shaOrigine(), avant);
+    assert.equal(lancementsCi(m).length, 3);
+  });
+
+  it('sortie 3 puis vraie étape rouge : ci_rouge', async () => {
+    const m = avecPersonne({ marqueurActif: true, ciLocal: ['delai_etape', 'rouge'] });
+    const { deps } = scripter(m);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'ci_rouge', JSON.stringify(r));
+    assert.equal(lancementsCi(m).length, 2);
+  });
+
+  it('mise en ligne de main : sortie 3 deux fois sur la tête donne ci_inachevee, tête jamais refusée (mainRefusee reste null)', async () => {
+    const m = avecPersonne({ marqueurActif: true, ciLocal: ['delai_etape', 'delai_etape', 'vert'] });
+    const ancien = m.shaOrigine();
+    git(m.depot, ['fetch', '-q', 'origin']);
+    git(m.depot, ['reset', '-q', '--hard', 'origin/main']);
+    const tete = m.commitOrigine('src/pages/autre-session-jlz.astro', '---\n---\n<p>autre session</p>\n', 'feat: page autre session');
+    const { deps, suivi } = serveur(m, ancien);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'ci_inachevee', JSON.stringify(r));
+    assert.equal(r.sortie, 3);
+    assert.equal(suivi.deployer.length, 0, 'rien mis en ligne');
+    assert.equal(m.shaOrigine(), tete, 'rien poussé');
+    assert.equal(lireEtatAuto(m.dossier).mainRefusee, null);
+    assert.equal(lancementsCi(m).length, 2);
+  });
+});
+
+describe('sous-commande de la préparation tuée par son délai (quick 261203-jlz)', () => {
+  it('controle_inacheve transitoire : rien poussé, jeu non marqué traité, alerte ; le passage suivant publie', async () => {
+    const m = avecPersonne({ marqueurActif: true, delais: { ...DELAIS_MONDE, validationMs: 1 } });
+    const avant = m.shaOrigine();
+    const { deps } = scripter(m);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'controle_inacheve', JSON.stringify(r));
+    assert.equal(r.sortie, 3);
+    assert.equal(m.shaOrigine(), avant, 'rien poussé');
+    assert.notEqual(lireEtatAuto(m.dossier).empreinteTraitee, m.empreinte, 'jeu non marqué traité');
+    const a = alertes(m);
+    assert.equal(a.length, 1);
+    assert.equal((a[0] as string).split('\n')[0], `Mise à jour autonome : ${LIBELLES.controle_inacheve}`);
+    noter(m);
+    const r2 = await passer(m, { ...deps, delais: DELAIS_MONDE });
+    assert.equal(r2.code, 'publie', JSON.stringify(r2));
+    assert.notEqual(m.shaOrigine(), avant);
   });
 });

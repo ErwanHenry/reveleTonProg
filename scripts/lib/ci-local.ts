@@ -4,7 +4,11 @@
 // tests/repo/ci-local-parite.test.ts échoue à la moindre dérive (étape ajoutée, retirée, renommée, déplacée,
 // commande ou RTP_CONTENT_ROOT / RTP_MODE changés).
 // Ce module n'importe que des modules node: (et processus.ts) : le processus de déploiement (plan 06), qui tiendra
-// la clé, lit les reçus à travers lui, et aucun code de dépendance npm ne doit y entrer.
+// la clé, lit les reçus à travers lui, et aucun code de dépendance npm ne doit y entrer. Le harnais tests/dist importe
+// d'ici MARQUEUR_DELAI_BUILD (quick 261203-jlz) : ce sens d'import ne fait entrer aucune dépendance npm.
+// Résultat `delai` (quick 261203-jlz) : une étape tuée par son propre délai, ou l'étape test dont TOUS les tests en
+// échec sont des cas tests/dist tombés sur un build tué par le délai du harnais (classerSortieTests). Ce n'est ni un
+// succès ni un échec : ci:local sort en 3 et le reçu ne permet pas de déployer.
 import { randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,7 +30,10 @@ export interface EtapeLocale {
   raison?: string;
   special?: 'ids-lock' | 'gitleaks';
   delaiMs: number;
-  /** Sortie affichée en direct (étapes longues) ; sinon capturée et montrée en cas d'échec seulement. */
+  /**
+   * Sortie affichée en direct et capturée (option `copier` du lanceur, quick 261203-jlz) : étapes longues ; sinon
+   * capturée seulement et montrée en cas d'échec.
+   */
   heriter?: true;
 }
 
@@ -128,7 +135,8 @@ export const ETAPES: readonly EtapeLocale[] = [
     commande: ['npm', 'test'],
     env: {},
     parite: 'identique',
-    delaiMs: 30 * MIN,
+    // Environ trois fois la durée sous charge (16 min), comme DELAI_CI_MS ; tuée à ce délai : `delai` (quick 261203-jlz).
+    delaiMs: 45 * MIN,
     heriter: true,
   },
   {
@@ -346,7 +354,11 @@ export function ecartsParite(ci: CiParite, etapes: readonly EtapeLocale[], exclu
 
 // ---------- reçu (D-03) ----------
 
-export type ResultatEtape = 'ok' | 'echec' | 'non_executee';
+/** Marqueur fixe d'un build de tests/dist tué par le délai du harnais (seule définition, quick 261203-jlz). */
+export const MARQUEUR_DELAI_BUILD = '[rtp:delai-build-depasse]';
+
+/** `delai` : interrompue par un délai (étape, ou build de test du harnais), jamais un succès (quick 261203-jlz). */
+export type ResultatEtape = 'ok' | 'echec' | 'delai' | 'non_executee';
 
 export interface Recu {
   version: 1;
@@ -362,7 +374,9 @@ export interface Recu {
 }
 
 const SHA = /^[0-9a-f]{40}$/;
-const RESULTATS: readonly string[] = ['ok', 'echec', 'non_executee'];
+// Le reçu garde la version 1 : sa forme ne change pas, une valeur s'ajoute, et un lecteur ancien refuse déjà tout ce
+// qui n'est pas 'ok'.
+const RESULTATS: readonly string[] = ['ok', 'echec', 'delai', 'non_executee'];
 
 /** Dossier des reçus et du verrou : hors du dépôt, dans le cache de l'utilisateur. */
 export const dossierRecus = (home: string): string => path.join(home, '.cache', 'rtp', 'ci');
@@ -425,12 +439,18 @@ export function recuValidePourDeploiement(recu: Recu | null, sha: string): { ok:
   if (recu.commit !== sha) return { ok: false, motif: `reçu d'un autre commit (${recu.commit}, attendu ${sha})` };
   if (recu.partiel) return { ok: false, motif: 'reçu d\'une exécution partielle (--etapes) : ne permet pas de déployer' };
   if (!recu.arbre_propre) return { ok: false, motif: 'reçu d\'un arbre de travail non propre' };
+  if (recu.secrets === 'delai') {
+    return { ok: false, motif: 'recherche de secrets (gitleaks) interrompue par un délai : relancer npm run ci:local sur une machine moins chargée' };
+  }
   if (recu.secrets !== 'ok') {
     return { ok: false, motif: `recherche de secrets (gitleaks) ${recu.secrets === 'non_executee' ? 'non exécutée' : 'en échec'} : installer gitleaks (brew install gitleaks) puis relancer npm run ci:local` };
   }
   for (const e of ETAPES) {
     const r = recu.etapes.find((x) => x.id === e.id);
     if (r === undefined) return { ok: false, motif: `étape absente du reçu : ${e.nomCi}` };
+    if (r.resultat === 'delai') {
+      return { ok: false, motif: `étape interrompue par un délai : ${e.nomCi} (relancer npm run ci:local sur une machine moins chargée)` };
+    }
     if (r.resultat !== 'ok') return { ok: false, motif: `étape ${r.resultat === 'echec' ? 'en échec' : 'non exécutée'} : ${e.nomCi}` };
   }
   return { ok: true, motif: `reçu vert du ${recu.date}` };
@@ -471,12 +491,137 @@ export async function baseIdsLock(lancer: Lanceur, racine: string): Promise<{ ba
   return { base: p, message: messages.join(' ; ') };
 }
 
+// ---------- sortie gardée d'une étape non verte (quick 261203-jlz) ----------
+
+const ID_ETAPE = /^[a-z0-9-]+$/;
+const LIGNES_GARDEES = 200;
+
+/** ~/.cache/rtp/ci/<commit>.<id>.sortie.txt ; commit de 40 hexadécimaux et identifiant ^[a-z0-9-]+$ seulement. */
+export function cheminSortieEtape(home: string, sha: string, id: string): string {
+  if (!SHA.test(sha)) throw new Error(`commit invalide pour une sortie gardée (40 hexadécimaux attendus) : ${sha}`);
+  if (!ID_ETAPE.test(id)) throw new Error(`identifiant d'étape invalide pour une sortie gardée : ${id}`);
+  return path.join(dossierRecus(home), `${sha}.${id}.sortie.txt`);
+}
+
+const nettoyer = (texte: string): string => texte.replace(ANSI, '').replace(/\r/g, '');
+const LIGNE_REPEREE = new RegExp(`^(${MARQUEUR_DELAI_BUILD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|\\[rtp:duree-build\\]|ℹ (tests|pass|fail|cancelled) |test at )`);
+
+/**
+ * Écrit la sortie d'une étape en échec ou en délai (dossier 0700, fichier 0600, renommage atomique comme ecrireRecu) et
+ * rend son chemin : en-tête, lignes repérées (marqueur, durées des builds, résumé, tests en échec ; 200 au plus), puis
+ * les 200 dernières lignes de stdout et de stderr. Aucun secret : l'environnement d'une étape est la liste blanche
+ * envDeBase (aucun jeton) et gitleaks est lancé avec --redact.
+ */
+export function ecrireSortieEtape(
+  home: string,
+  sha: string,
+  e: { id: string; nomCi: string },
+  x: { resultat: ResultatEtape; dureeMs: number; motif?: string | undefined; stdout: string; stderr: string; date: string },
+): string {
+  const chemin = cheminSortieEtape(home, sha, e.id);
+  const stdout = nettoyer(x.stdout);
+  const stderr = nettoyer(x.stderr);
+  const reperees = `${stdout}\n${stderr}`.split('\n').filter((l) => LIGNE_REPEREE.test(l)).slice(0, LIGNES_GARDEES);
+  const lignes = [
+    `commit : ${sha}`,
+    `étape : ${e.id} (${e.nomCi})`,
+    `résultat : ${x.resultat}`,
+    `durée : ${duree(x.dureeMs)}`,
+    `date : ${x.date}`,
+    ...(x.motif !== undefined && x.motif !== '' ? [`motif : ${x.motif}`] : []),
+    '',
+    `== lignes repérées (${reperees.length})`,
+    ...reperees,
+    '',
+    `== fin de stdout (${LIGNES_GARDEES} dernières lignes au plus)`,
+    ...dernieresLignes(stdout, LIGNES_GARDEES),
+    '',
+    `== fin de stderr (${LIGNES_GARDEES} dernières lignes au plus)`,
+    ...dernieresLignes(stderr, LIGNES_GARDEES),
+    '',
+  ];
+  const dossier = path.dirname(chemin);
+  mkdirSync(dossier, { recursive: true, mode: 0o700 });
+  chmodSync(dossier, 0o700);
+  const provisoire = `${chemin}.${process.pid}.provisoire`;
+  writeFileSync(provisoire, lignes.join('\n'), { mode: 0o600 });
+  chmodSync(provisoire, 0o600);
+  renameSync(provisoire, chemin);
+  return chemin;
+}
+
+/** Supprime la sortie gardée d'une étape (étape repassée au vert sur ce commit). */
+export function supprimerSortieEtape(home: string, sha: string, id: string): void {
+  rmSync(cheminSortieEtape(home, sha, id), { force: true });
+}
+
+// ---------- classement de la sortie de npm test (quick 261203-jlz) ----------
+
+const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
+const echecDe = (motif: string): { resultat: 'echec'; motif: string } => ({ resultat: 'echec', motif });
+
+/**
+ * Classe la sortie (stdout + stderr) d'une étape test en échec. `delai` seulement si au moins un build de tests/dist
+ * a été tué par le délai du harnais ET si chaque test en échec est un cas situé sous tests/dist dont l'erreur commence
+ * par le marqueur ; le compte doit égaler `ℹ fail N` et `ℹ cancelled` valoir 0. Tout autre cas, et tout doute :
+ * `echec`. Un vrai rouge ne devient jamais `delai` (T-jlz-01). Fonction pure.
+ */
+export function classerSortieTests(sortie: string): { resultat: 'delai' | 'echec'; motif: string } {
+  const lignes = sortie.replace(ANSI, '').split(/\r?\n/);
+
+  const debutTue = `${MARQUEUR_DELAI_BUILD} build « `;
+  const cles: string[] = [];
+  for (const l of lignes) {
+    if (!l.startsWith(debutTue) || !l.includes(' tuée après ')) continue;
+    const fin = l.indexOf(' »', debutTue.length);
+    cles.push(fin === -1 ? '?' : l.slice(debutTue.length, fin));
+  }
+  if (cles.length === 0) return echecDe('aucun build de tests/dist tué par le délai du harnais');
+
+  const dernier = (motif: RegExp): number | null => {
+    let n: number | null = null;
+    for (const l of lignes) {
+      const m = motif.exec(l);
+      if (m) n = Number.parseInt(m[1] ?? '', 10);
+    }
+    return n;
+  };
+  const fail = dernier(/^ℹ fail (\d+)$/);
+  const cancelled = dernier(/^ℹ cancelled (\d+)$/);
+  if (fail === null || cancelled === null) return echecDe('résumé de node --test introuvable (ℹ fail, ℹ cancelled)');
+  if (fail < 1) return echecDe('aucun test en échec dans le résumé');
+  if (cancelled !== 0) return echecDe(`${cancelled} test(s) annulé(s)`);
+
+  const liste = lignes.lastIndexOf('✖ failing tests:');
+  if (liste === -1) return echecDe('liste des tests en échec introuvable');
+  const blocs: { chemin: string; lignes: string[] }[] = [];
+  for (const l of lignes.slice(liste + 1)) {
+    const m = /^test at (.+):\d+:\d+$/.exec(l);
+    if (m) blocs.push({ chemin: m[1] ?? '', lignes: [] });
+    else blocs[blocs.length - 1]?.lignes.push(l);
+  }
+  if (blocs.length !== fail) return echecDe(`${blocs.length} test(s) listé(s) en échec pour ℹ fail ${fail}`);
+
+  const erreurMarquee = new RegExp(`^\\s*Error: ${MARQUEUR_DELAI_BUILD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} `);
+  for (const b of blocs) {
+    const chemin = b.chemin.replace(/\\/g, '/').replace(/^file:\/\//, '');
+    if (!/(^|\/)tests\/dist\//.test(chemin)) return echecDe(`test en échec hors de tests/dist : ${b.chemin}`);
+    if (!b.lignes.some((l) => erreurMarquee.test(l))) return echecDe(`test en échec sans le marqueur ${MARQUEUR_DELAI_BUILD} : ${b.chemin}`);
+  }
+  return {
+    resultat: 'delai',
+    motif: `${fail} test(s) en échec, tous dus à ${cles.length} build(s) de tests/dist tués par le délai du harnais (${cles.join(', ')})`,
+  };
+}
+
 // ---------- exécution des étapes ----------
 
 export interface ContexteExecution {
   lancer: Lanceur;
   racine: string;
   ecrire: (ligne: string) => void;
+  /** Présent : la sortie de toute étape lancée en `echec` ou `delai` est gardée sur disque (quick 261203-jlz). */
+  sorties?: { home: string; sha: string };
 }
 
 export interface BilanExecution {
@@ -503,7 +648,15 @@ export async function executerEtapes(etapes: readonly EtapeLocale[], ctx: Contex
   const bilan: BilanExecution = { etapes: [], base_ids: null, gitleaks: null, secrets: 'non_executee' };
   let gitleaksAbsent = false;
 
-  const lancerEtape = async (e: EtapeLocale, commande: string[]): Promise<boolean> => {
+  /**
+   * Ordre (quick 261203-jlz) : tuée par son délai, `delai` ; code 0, `ok` ; étape test en échec, classerSortieTests ;
+   * sinon `echec`. La sortie des étapes longues est affichée en direct ET capturée (copier), jamais héritée seule.
+   */
+  /** Dernière étape lancée par lancerEtape : sortie capturée et motif du classement, pour la sortie gardée. */
+  // Lue par une fonction : une affectation faite dans la closure lancerEtape échappe à l'analyse de flux de TypeScript.
+  const derniere: { lancee?: { r: Awaited<ReturnType<Lanceur>>; motif: string | undefined } } = {};
+  const derniereLancee = (): typeof derniere.lancee => derniere.lancee;
+  const lancerEtape = async (e: EtapeLocale, commande: string[], details: string[]): Promise<ResultatEtape> => {
     const r = await lancer({
       commande: commande[0] ?? '',
       args: commande.slice(1),
@@ -511,18 +664,34 @@ export async function executerEtapes(etapes: readonly EtapeLocale[], ctx: Contex
       env: { ...envDeBase(), ...e.env },
       delaiMs: e.delaiMs,
       libelle: e.nomCi,
-      heriter: e.heriter === true,
+      copier: e.heriter === true,
     });
-    const ok = r.code === 0 && !r.delaiDepasse;
-    if (!ok) {
+    let resultat: ResultatEtape;
+    let motif: string | undefined;
+    if (r.delaiDepasse) {
+      resultat = 'delai';
+      motif = `délai de ${Math.round(e.delaiMs / MIN)} min de l'étape dépassé`;
+    } else if (r.code === 0) {
+      resultat = 'ok';
+    } else if (e.id === 'test') {
+      const c = classerSortieTests(`${r.stdout}\n${r.stderr}`);
+      resultat = c.resultat;
+      motif = c.motif;
+      details.push(c.motif);
+    } else {
+      resultat = 'echec';
+    }
+    derniere.lancee = { r, motif };
+    if (resultat !== 'ok') {
       if (r.delaiDepasse) ecrire(`    délai de ${Math.round(e.delaiMs / MIN)} min dépassé : processus arrêté`);
       if (e.heriter !== true) for (const l of dernieresLignes(`${r.stdout}\n${r.stderr}`, 40)) ecrire(`    ${l}`);
     }
-    return ok;
+    return resultat;
   };
 
   for (const e of etapes) {
     const debut = Date.now();
+    delete derniere.lancee;
     let resultat: ResultatEtape;
     const details: string[] = [];
     let ligne: string | undefined;
@@ -562,20 +731,39 @@ export async function executerEtapes(etapes: readonly EtapeLocale[], ctx: Contex
           try {
             const fichier = path.join(dossier, 'ids-base.lock');
             writeFileSync(fichier, show.stdout);
-            resultat = (await lancerEtape(e, ['npm', 'run', 'ids', '--', '--check', '--base', fichier])) ? 'ok' : 'echec';
+            resultat = await lancerEtape(e, ['npm', 'run', 'ids', '--', '--check', '--base', fichier], details);
           } finally {
             rmSync(dossier, { recursive: true, force: true });
           }
         }
       }
     } else {
-      resultat = (await lancerEtape(e, e.commande)) ? 'ok' : 'echec';
+      resultat = await lancerEtape(e, e.commande, details);
     }
 
     const ms = Date.now() - debut;
-    const marque = resultat === 'ok' ? '[ok]' : resultat === 'echec' ? '[échec]' : '[non exécutée]';
+    const marque = resultat === 'ok' ? '[ok]' : resultat === 'echec' ? '[échec]' : resultat === 'delai' ? '[délai]' : '[non exécutée]';
     ecrire(ligne ?? `${marque} ${e.nomCi} (${duree(ms)})`);
     for (const d of details) ecrire(`    ${d}`);
+    if (ctx.sorties !== undefined) {
+      const { home, sha } = ctx.sorties;
+      if (resultat === 'ok') {
+        supprimerSortieEtape(home, sha, e.id);
+      } else {
+        const lancee = derniereLancee();
+        if (lancee !== undefined && (resultat === 'echec' || resultat === 'delai')) {
+          const chemin = ecrireSortieEtape(home, sha, e, {
+            resultat,
+            dureeMs: ms,
+            motif: lancee.motif,
+            stdout: lancee.r.stdout,
+            stderr: lancee.r.stderr,
+            date: new Date().toISOString(),
+          });
+          ecrire(`    sortie gardée : ${chemin}`);
+        }
+      }
+    }
     bilan.etapes.push({ id: e.id, nomCi: e.nomCi, resultat, duree_ms: ms });
   }
 

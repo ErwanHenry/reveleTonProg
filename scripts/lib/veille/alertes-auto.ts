@@ -25,6 +25,7 @@ export const LIBELLES: Record<CodeAuto, string> = {
   volume_anormal: 'volume de données anormal dans la source amont : relecture humaine requise',
   programme_signale: "un programme est signalé par la source : à examiner, rien n'est publié",
   controle_rouge: 'un contrôle du dépôt est rouge sur la mise à jour : rien n\'est publié',
+  controle_inacheve: "un contrôle de la mise à jour n'a pas abouti dans son délai (machine chargée) : rien n'est publié, nouvel essai au prochain passage",
   doute_agent: "relecture par l'agent d'IA Claude non concluante : rien n'est publié, voir le rapport local",
   source_inaccessible: 'une source est inaccessible : nouvel essai au prochain passage',
   ci_rouge: "la vérification complète (ci:local) a échoué : rien n'est poussé",
