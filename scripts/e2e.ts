@@ -3,9 +3,14 @@
 // Usage : node scripts/e2e.ts [--jeu m1|reel|tous] [--reutiliser] [-- <arguments playwright>]
 // Se termine par e2e/relecture.spec.ts (config à part, playwright.relecture.config.ts : ni dist ni serveur de dist).
 // Ne pas lancer en même temps que `npm test` dans le même dossier.
+// Avant le premier build (quick 261204-ibm) : les ports des jeux demandés sont vérifiés ; un serveur e2e orphelin de
+// ce worktree est arrêté, tout autre processus fait échouer tout de suite (code 1, « processus étranger à ce worktree,
+// non arrêté »). Rien n'est vérifié en mode distant (E2E_BASE_URL : aucun serveur local). Sur la CI les ports sont
+// libres et lsof n'est jamais appelé.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { libererPortsE2e } from './lib/ports-e2e.ts';
 import { materialiserCorpusM1, nettoyerCorpusM1 } from '../tests/helpers/corpus-m1.ts';
 import { REPO_ROOT } from '../tests/helpers/validate-yaml.ts';
 
@@ -43,6 +48,11 @@ function construire(jeu: Jeu, outDir: string): boolean {
   const res = spawnSync(BIN('astro'), ['build', '--outDir', outDir], { cwd: REPO_ROOT, env, encoding: 'utf8', timeout: 180_000 });
   if (res.status !== 0) process.stderr.write(`${res.stdout ?? ''}${res.stderr ?? ''}`);
   return res.status === 0;
+}
+
+if ((process.env.E2E_BASE_URL ?? '') === '') {
+  const ports = await libererPortsE2e(jeux.map((j) => PORTS[j]), REPO_ROOT);
+  if (!ports.ok) process.exit(1);
 }
 
 const bilan: string[] = [];

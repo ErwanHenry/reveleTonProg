@@ -216,6 +216,19 @@ const recuDe = (d: Depot): Recu | null => lireRecu(d.home, git(d.racine, 'rev-pa
 const GARDEES = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'TZ', 'ASTRO_TELEMETRY_DISABLED', 'RTP_CONTENT_ROOT', 'RTP_MODE']);
 
 describe('ci:local : exécution complète', () => {
+  it('chaque étape npm ou npx est lancée isolée, l\'appel gitleaks version ne l\'est pas (quick 261204-ibm)', async () => {
+    const d = depot();
+    const f = fauxLanceur();
+    const { code, texte } = await ciLocale(d, f);
+    assert.equal(code, 0, texte);
+    const etapes = f.appels.filter((a) => a.commande === 'npm' || a.commande === 'npx');
+    assert.ok(etapes.length >= 3, `étapes npm ou npx : ${etapes.length}`);
+    for (const a of etapes) assert.equal(a.isole, true, [a.commande, ...a.args].join(' '));
+    const version = f.appels.find((a) => a.commande === 'gitleaks' && a.args[0] === 'version');
+    assert.ok(version !== undefined, 'gitleaks version non appelé');
+    assert.notEqual(version.isole, true);
+  });
+
   it('tout vert sur un arbre propre : code 0, une ligne par étape, reçu 0700/0600 valide', async () => {
     const d = depot();
     const f = fauxLanceur();

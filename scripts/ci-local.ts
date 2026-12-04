@@ -10,7 +10,7 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { envDeBase, lancer as lancerParDefaut, type Lanceur } from './lib/processus.ts';
+import { arreterArbreSync, envDeBase, lancer as lancerParDefaut, type Lanceur } from './lib/processus.ts';
 import {
   ETAPES,
   VerrouPris,
@@ -119,6 +119,14 @@ async function executerSansCapture(argv: string[], deps: Dependances, ecrire: (l
     throw e;
   }
   const surSignal = (signal: NodeJS.Signals): void => {
+    // Quick 261204-ibm : les étapes isolées ne reçoivent plus le Ctrl-C du terminal, c'est ci-local qui arrête l'arbre
+    // de ses descendants (serveurs e2e, builds, Playwright et navigateurs compris). 3 s, plus court que les 5 s de
+    // l'automate, pour rendre le verrou avant son SIGKILL. Une erreur ici n'empêche jamais la sortie.
+    try {
+      arreterArbreSync(process.pid, { inclureRacine: false, graceMs: 3_000 });
+    } catch {
+      // Arrêt de l'arbre impossible : le verrou est rendu quand même.
+    }
     rendre();
     process.exit(signal === 'SIGINT' ? 130 : 143);
   };

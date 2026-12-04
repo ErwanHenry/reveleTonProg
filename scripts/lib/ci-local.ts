@@ -665,6 +665,9 @@ export async function executerEtapes(etapes: readonly EtapeLocale[], ctx: Contex
       delaiMs: e.delaiMs,
       libelle: e.nomCi,
       copier: e.heriter === true,
+      // Quick 261204-ibm : chaque étape dans sa propre session ; le webServer de Playwright change de session et un
+      // délai d'étape ne tuait que npm. Isolée, son délai tue l'arbre complet de l'étape (processus.ts).
+      isole: true,
     });
     let resultat: ResultatEtape;
     let motif: string | undefined;
