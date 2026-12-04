@@ -20,6 +20,7 @@ import { MOTIFS_RENONCEMENT } from '../../scripts/lib/rapport-import.ts';
 import { CODES_ARRET, CODES_ISSUE } from '../../scripts/lib/veille/codes-auto.ts';
 import { DELAI_CI_MS, DELAI_CI_REESSAI_MS } from '../../scripts/lib/veille/auto.ts';
 import { GEL_AUTO } from '../../scripts/lib/deploiement/gel-auto.ts';
+import { MESSAGE_EN_COURS, MESSAGE_ETRANGER } from '../../scripts/lib/ports-e2e.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (f: string): string => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -1225,6 +1226,15 @@ describe('documentation (phase 9.2) : CI et déploiement depuis le Mac', () => {
     for (const needle of ['npm run ci:local', 'npm run deploy:local', '« CI et déploiement depuis le Mac »', '~/.config/rtp/deploiement.env', 'rtp-deploy-mac', 'phrase de passe']) {
       assert.ok(readme.includes(needle), `README doit contenir « ${needle} »`);
     }
+  });
+
+  it('port e2e pris (quick 261204-ibm) : messages du code, arrêt de tout l\'arbre, ci_inachevee à jour', () => {
+    const s = section();
+    for (const needle of [MESSAGE_ETRANGER, MESSAGE_EN_COURS, 'is already used', '4173', '4174', 'lsof -nP -iTCP:4173 -sTCP:LISTEN', "tout l'arbre"]) {
+      assert.ok(s.includes(needle), `section « ${TITRE} » doit contenir « ${needle} »`);
+    }
+    assert.ok(sectionRunbook('Tests navigateur (e2e)').includes(MESSAGE_ETRANGER));
+    assert.ok(!sectionRunbook('Mise à jour autonome des statuts').includes('tout le groupe de processus de la première exécution'));
   });
 });
 

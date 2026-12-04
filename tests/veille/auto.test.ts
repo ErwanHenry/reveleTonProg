@@ -909,6 +909,34 @@ describe('ci:local : délai et nouvel essai (quick 261203-0kr)', () => {
       while (vivant(pid) && Date.now() < fin) await new Promise((ok) => setTimeout(ok, 100));
       assert.equal(vivant(pid), false, 'le petit-enfant est mort');
     });
+
+    it('délai dépassé : un petit-enfant d\'une autre session (comme le webServer de Playwright) est tué aussi (quick 261204-ibm)', async () => {
+      const d = path.join(dossier, 'detache');
+      mkdirSync(path.join(d, 'scripts'), { recursive: true });
+      // Faux ci-local : lance un petit-enfant `detached` (setsid, comme launchProcess de Playwright) qui ignore SIGTERM,
+      // écrit son pid, et sort en 143 sur SIGTERM sans le tuer. Aucune commande réseau.
+      writeFileSync(
+        path.join(d, 'scripts', 'ci-local.ts'),
+        [
+          "import { spawn } from 'node:child_process';",
+          "import { writeFileSync } from 'node:fs';",
+          "const enfant = spawn(process.execPath, ['-e', \"process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);\"], { detached: true, stdio: 'ignore' });",
+          'enfant.unref();',
+          "writeFileSync('petit-enfant.pid', String(enfant.pid));",
+          "process.on('SIGTERM', () => process.exit(143));",
+          'setInterval(() => {}, 1000);',
+          '',
+        ].join('\n'),
+      );
+      const r = await lancerReel(lancementCiLocal(process.execPath, d, envDeBase(), 1_500));
+      const pid = Number.parseInt(readFileSync(path.join(d, 'petit-enfant.pid'), 'utf8'), 10);
+      pids.push(pid);
+      assert.equal(r.delaiDepasse, true);
+      assert.equal(issueCiLocal(r, path.join(d, 'aucun-verrou')), 'delai');
+      const fin = Date.now() + 5_000;
+      while (vivant(pid) && Date.now() < fin) await new Promise((ok) => setTimeout(ok, 100));
+      assert.equal(vivant(pid), false, 'le petit-enfant détaché est mort');
+    });
   });
 
   it('garde du code : ci:local ne passe plus par executer', () => {

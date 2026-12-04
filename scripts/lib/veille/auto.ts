@@ -149,9 +149,10 @@ function executerControle(
 }
 
 /**
- * Lancement de ci:local dans le worktree dédié, en groupe de processus isolé : à l'expiration du délai, tout le groupe
- * (ci-local et ses étapes : npm test, build, Playwright) est tué (SIGTERM, SIGKILL après 5 s, SIGKILL du groupe à la
- * sortie de ci-local). Avec spawnSync, seul ci-local recevait SIGTERM et ses étapes restaient orphelines.
+ * Lancement de ci:local dans le worktree dédié, en groupe de processus isolé : à l'expiration du délai, tout l'ARBRE de
+ * ci-local est tué (ci-local et ses étapes : npm test, build, Playwright), descendants sortis du groupe compris (serveur
+ * web et navigateurs de Playwright, lancés dans leur propre session, quick 261204-ibm) : SIGTERM, SIGKILL après 5 s.
+ * Avec spawnSync, seul ci-local recevait SIGTERM et ses étapes restaient orphelines.
  */
 export function lancementCiLocal(node: string, worktree: string, env: Record<string, string>, delaiMs: number): Lancement {
   return { commande: node, args: ['scripts/ci-local.ts'], cwd: worktree, env, delaiMs, libelle: 'ci:local', isole: true };
