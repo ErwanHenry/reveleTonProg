@@ -7,11 +7,10 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { FENETRES_GEL } from '../../scripts/garde-gel.ts';
-import { GEL_IMPORT } from '../../scripts/lib/veille/preparer.ts';
+import { FENETRES_GEL, evaluerGel } from '../../scripts/garde-gel.ts';
 import { cheminsLocaux, lireConfig, lireConfigAuto } from '../../scripts/lib/deploiement/config.ts';
 import { Sortie } from '../../scripts/lib/deploiement/gardes.ts';
-import { GEL_AUTO, evaluerGelAuto } from '../../scripts/lib/deploiement/gel-auto.ts';
+import { evaluerGelAuto } from '../../scripts/lib/deploiement/gel-auto.ts';
 import { ajouterJournal, dernierCommitEnLigne, type EntreeJournal } from '../../scripts/lib/deploiement/journal.ts';
 import { optionsSsh } from '../../scripts/lib/deploiement/transport.ts';
 import { FinApresActivation, retourAutomatique } from '../../scripts/lib/deploiement/deployer.ts';
@@ -38,21 +37,27 @@ function readLignes(p: string): string[] {
 }
 
 describe('gel de l\'automate', () => {
-  it('fenêtre du 10 au 15 décembre 2026 et bornes', () => {
-    assert.equal(evaluerGelAuto(new Date('2026-12-09T23:59:59+01:00')).gele, false);
-    assert.equal(evaluerGelAuto(new Date('2026-12-10T00:00:00+01:00')).gele, true);
-    assert.equal(evaluerGelAuto(new Date('2026-12-15T23:59:59+01:00')).gele, true);
-    assert.equal(evaluerGelAuto(new Date('2026-12-16T00:00:00+01:00')).gele, false);
+  const DECEMBRE = ['2026-12-10T00:00:00+01:00', '2026-12-12T12:00:00+01:00', '2026-12-14T12:00:00+01:00', '2026-12-15T23:59:59+01:00'];
+  const GELS = (): string[] => [
+    '2027-04-18T12:00:00+02:00',
+    '2027-05-02T12:00:00+02:00',
+    ...FENETRES_GEL.flatMap((f) => [`${f.debut}T12:00:00+02:00`, `${f.fin}T12:00:00+02:00`]),
+  ];
+  const HORS = ['2027-04-16T12:00:00+02:00', '2026-11-18T12:00:00Z'];
+  it('plus de retenue en décembre 2026 (décision d\'Erwan du 2026-12-04)', () => {
+    for (const i of DECEMBRE) assert.equal(evaluerGelAuto(new Date(i)).gele, false, i);
   });
   it('les gels des scrutins de garde-gel.ts restent gelés', () => {
-    const f = FENETRES_GEL[0];
-    assert.ok(f !== undefined);
-    assert.equal(evaluerGelAuto(new Date(`${f.debut}T12:00:00+02:00`)).gele, true);
-    assert.equal(evaluerGelAuto(new Date('2026-11-18T12:00:00Z')).gele, false);
+    for (const i of GELS()) assert.equal(evaluerGelAuto(new Date(i)).gele, true, i);
+    for (const i of HORS) assert.equal(evaluerGelAuto(new Date(i)).gele, false, i);
   });
-  it('GEL_AUTO contient GEL_IMPORT', () => {
-    assert.ok(GEL_AUTO.debut.getTime() <= GEL_IMPORT.debut.getTime());
-    assert.ok(GEL_AUTO.fin.getTime() >= GEL_IMPORT.fin.getTime());
+  it('même décision que garde-gel.ts', () => {
+    for (const i of [...DECEMBRE, ...GELS(), ...HORS]) {
+      const a = evaluerGelAuto(new Date(i));
+      const g = evaluerGel(new Date(i), false, '');
+      assert.equal(a.gele, g.gele, i);
+      assert.equal(a.motif, g.motif, i);
+    }
   });
 });
 
@@ -131,7 +136,7 @@ describe('clé directe, journal, retour automatique exporté', () => {
 // Déploiement automatique contre la vraie commande forcée en mode --auto
 // ---------------------------------------------------------------------------------------------------------------
 const HORS_GEL = new Date('2026-11-18T12:00:00Z');
-const EN_GEL = new Date('2026-12-11T12:00:00+01:00');
+const EN_GEL = new Date('2027-04-18T12:00:00+02:00');
 const SECRETS = [MOT_DE_PASSE_FACTICE, HOTE_FACTICE, UTILISATEUR_FACTICE, 'essai.exemple.invalid'];
 const RAISON_MV = 'GNU mv requis';
 const SONDE_MV = creerFauxServeur();

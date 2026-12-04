@@ -8,7 +8,7 @@
 //
 // Ordre :
 //   1. verrou local, fichier local, Node 24, exécutables résolus, rsync 3, clé sans phrase de passe, instantané A ;
-//   2. gel de l'automate (gel-auto.ts) : gels des scrutins et retenue du 10 au 15 décembre 2026 (code 7) ;
+//   2. gel de l'automate (gel-auto.ts) : gels des scrutins de garde-gel.ts (code 7), plus de retenue en décembre depuis le 2026-12-04 ;
 //   3. arbre propre, git fetch réussi, le commit demandé est la tête de origin/main ou en descend sans changer le site ;
 //   4. reçu complet de ci:local pour ce commit exact ;
 //   5. build scellée (construire.ts : worktree du commit, sandbox-exec, sans secret lisible) ;
@@ -84,7 +84,7 @@ export interface ContexteAuto {
 export const GARDES_AUTO: readonly { etapeCi: string; auto: string }[] = [
   {
     etapeCi: "Rejouer la garde de gel au moment de l'approbation (dates de Paris, retrait d'urgence justifié)",
-    auto: "evaluerGelAuto (gels des scrutins et retenue du 10 au 15 décembre 2026) au départ, rejoué après la préparation et juste avant activer avec une heure relue ; pas de retrait d'urgence en automatique",
+    auto: "evaluerGelAuto (gels des scrutins de garde-gel.ts) au départ, rejoué après la préparation et juste avant activer avec une heure relue ; pas de retrait d'urgence en automatique",
   },
   {
     etapeCi: 'Refuser le déploiement approuvé pendant le gel',
