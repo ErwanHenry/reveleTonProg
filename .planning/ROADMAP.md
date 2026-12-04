@@ -28,7 +28,7 @@ Détail complet : [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md) ; exi
 - [x] **Phase 9: Contenu relu, juridique et ouverture** : un thème relu publié, Mentions légales finales, journal d'audit refait, ouverture publique vers le 5 décembre
 - [x] **Phase 9.1: Finitions visuelles avant l'ouverture** (INSÉRÉE le 2026-11-12) : défauts de l'audit visuel corrigés, page 404, balises et image de partage, accueil, en-tête, pied de page et page thème retouchés avec validation d'Erwan sur un aperçu ; fusionnée le 2026-11-13, avant la publication (09-11)
 - [x] **Phase 9.2: CI et déploiement depuis le Mac** (INSÉRÉE le 2026-11-18, premier déploiement local le 2026-11-19) : commandes locales de contrôle et de déploiement, mêmes gardes que le pipeline GitHub, confirmation humaine au clavier, clé dédiée
-- [ ] **Phase 10: Import de décembre** : analyseur plafonné, cohérence de l'instantané, import des statuts en pull request relue (10 au 13 décembre, gel du 13 au 15)
+- [x] **Phase 10: Import de décembre** : analyseur plafonné, cohérence de l'instantané, import des statuts en pull request relue ; close le 2026-12-04, l'import à la main (10-05, 10-06) étant remplacé par l'automate de la phase 10.3 (décision d'Erwan, « Drop the manual import »), sans gel de décembre
 - [x] **Phase 10.1: Veille des candidatures** (INSÉRÉE le 2026-11-20, demande d'Erwan) : veille planifiée des entrées et des désistements, rapport et alerte, décisions d'Erwan saisies par lui seul, branche d'import préparée sans push ; à livrer avant le 10 décembre
 - [x] **Phase 10.2: Charte graphique D bleu blanc rouge** (INSÉRÉE le 2026-11-24, choix d'Erwan) : charte D appliquée aux pages Astro sans changer les textes ni les données, garde-fous verts, captures avant et après dans la PR (fusionnée le 2026-11-27, PR #14 et #16)
 - [ ] **Phase 10.3: Mise à jour autonome des statuts** (INSÉRÉE le 2026-11-26, demande d'Erwan, niveau 2) : quand le jeu public change, statuts, entrées, sorties et cases de couverture sont importés, relus par agent d'IA et mis en ligne sans geste d'Erwan, avec alerte Telegram ; textes de mesures hors périmètre
@@ -49,7 +49,7 @@ Actions humaines qui conditionnent le code. Dates proposées pour tenir le 2026-
 | Tester l'adresse de contact réelle de bout en bout | LEG-01 | 2026-11-27 | Envoi et réponse depuis l'extérieur |
 | Approuver le premier déploiement sur l'hôte technique, puis chaque déploiement en production | HEB-12, HEB-14 | essai technique vers 2026-11-27 ; ouverture vers 2026-12-05 | Approbation dans GitHub, un clic par déploiement |
 | Fait : répondre aux sept questions de la procédure d'import (D-08, D-09, bornes du gel, fusion en brouillon, repli, ouverture tardive, relecture non fusionnée) | Phase 10 (10-04) | 2026-11-28 | Répondu le 2026-11-13 (« Tout par défaut ») ; décisions enregistrées dans 10-04-SUMMARY.md |
-| Relire le diff d'import des statuts et l'approuver | Phase 10 | 2026-12-13 | Gel des changements du 13 au 15 |
+| Caduc : relire le diff d'import des statuts et l'approuver | Phase 10 | 2026-12-13 | Remplacé par l'automate (phase 10.3), décision d'Erwan du 2026-12-04 (« Drop the manual import ») ; plus de gel du 13 au 15 |
 
 ## Phase Details
 
@@ -222,9 +222,9 @@ Plans:
 
   1. Les outils d'import et d'archivage lisent le YAML par l'analyseur plafonné de content-core : un fichier avec alias excessifs ou clés en double est refusé avec un message clair.
   2. La CI échoue si l'instantané data.gouv et les fichiers candidats sont incohérents, et un piège prouve que « l'import ajoute un candidat déclaré à un thème publié » est détecté.
-  3. Une répétition à blanc produit un diff (nouveaux, retirés, changés) puis l'import réel du 10 au 13 décembre passe par une pull request dédiée qu'Erwan relit ; la production n'est affectée qu'après cette relecture, avant le gel du 13 au 15.
+  3. Une répétition à blanc produit un diff (nouveaux, retirés, changés). L'import réel de décembre par pull request relue est remplacé le 2026-12-04 par l'automate de la phase 10.3 (décision d'Erwan, « Drop the manual import ») ; plus de gel du 13 au 15.
 
-**Plans**: 6 plans (une chaîne stricte de 6 vagues ; 10-01 à 10-04 avant l'ouverture, 10-05 et 10-06 du 10 au 16 décembre ; points de validation d'Erwan en 10-04, 10-05 et 10-06)
+**Plans**: 6 plans (10-01 à 10-04 exécutés ; 10-05 et 10-06 remplacés par l'automate de la phase 10.3 le 2026-12-04, non exécutés)
 
 Plans:
 
@@ -232,8 +232,8 @@ Plans:
 - [x] 10-02-PLAN.md — Cohérence instantané data.gouv / fiches candidats dans npm test, pièges d'une personne déclarée ajoutée à un thème publié (vague 2)
 - [x] 10-03-PLAN.md — Rapport de répétition à blanc (nouveaux, absents du jeu amont, changés avec leurs sources, conséquences sur les thèmes publiés), option --check, répétition sur le jeu en ligne dans un worktree jetable (vague 3)
 - [x] 10-04-PLAN.md — Décisions d'Erwan (D-08, D-09, bornes du gel, fusion en brouillon, repli, ouverture tardive, relecture non fusionnée), avertissement STATUT_PLUS_RECENT_NON_RELU, procédure d'import et gel au RUNBOOK (vague 4)
-- [ ] 10-05-PLAN.md — Import réel sur import/statuts-2026-12 : répétition du matin, correspondances validées par Erwan, pull request avec le rapport (vague 5, 10 au 11 décembre)
-- [ ] 10-06-PLAN.md — Relecture et fusion par Erwan, déploiement approuvé avant le gel, vérifications en production, relevé du gel (vague 6, 11 au 16 décembre)
+- [x] 10-05-PLAN.md — remplacé par l'automate (phase 10.3) le 2026-12-04, non exécuté : Import réel sur import/statuts-2026-12 : répétition du matin, correspondances validées par Erwan, pull request avec le rapport (vague 5, 10 au 11 décembre)
+- [x] 10-06-PLAN.md — remplacé par l'automate (phase 10.3) le 2026-12-04, non exécuté : Relecture et fusion par Erwan, déploiement approuvé avant le gel, vérifications en production, relevé du gel (vague 6, 11 au 16 décembre)
 
 ### Phase 10.1: Veille des candidatures (INSÉRÉE)
 
@@ -343,7 +343,7 @@ Plans:
 | 9. Contenu relu, juridique et ouverture | v1.1 | 15/15 | Complete | 2026-11-22 |
 | 9.1 Finitions visuelles avant l'ouverture | v1.1 | 9/9 | Complete | 2026-11-13 |
 | 9.2 CI et déploiement depuis le Mac | v1.1 | 8/8 | Complete | 2026-11-19 |
-| 10. Import de décembre | v1.1 | 1/6 | In Progress|  |
+| 10. Import de décembre | v1.1 | 4/6 | Complete (10-05 et 10-06 remplacés par l'automate, phase 10.3, décision d'Erwan du 2026-12-04) | 2026-12-04 |
 | 10.1 Veille des candidatures | v1.1 | 5/5 | Complete (Telegram et Healthchecks à configurer par Erwan) | 2026-11-20 |
 | 10.2 Charte graphique D bleu blanc rouge | v1.1 | 5/5 | Complete | 2026-11-27 |
 | 10.3 Mise à jour autonome des statuts | v1.1 | 11/11 | Code complet, mise en service en attente (clé, jeton, push, launchd) |  |
