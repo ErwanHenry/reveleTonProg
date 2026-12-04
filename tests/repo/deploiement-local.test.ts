@@ -233,7 +233,9 @@ describe('deploy:auto (10.3)', () => {
   it('graphe d\'imports : seulement des modules node: et des chemins relatifs, rien de scripts/lib/veille', () => {
     assert.ok([...vus].map(rel).includes('scripts/lib/deploiement/auto.ts'));
     assert.deepEqual(nus.filter((n) => !(n.split(' -> ')[1] ?? '').startsWith('node:')), []);
-    assert.deepEqual([...vus].filter((f) => f.includes(`${path.sep}veille${path.sep}`) || f.includes(`${path.sep}node_modules${path.sep}`)), []);
+    // Chemins relatifs au dépôt : le worktree de l'automate vit sous ~/.cache/rtp/veille/auto, donc un chemin absolu
+    // contient toujours « /veille/ » et ferait échouer le test à tort quand ci:local tourne dans ce worktree.
+    assert.deepEqual([...vus].map(rel).filter((r) => r.startsWith('scripts/lib/veille/') || r.split('/').includes('node_modules')), []);
   });
 
   it('aucun agent ssh ni terminal dans le code propre à deploy:auto', () => {
