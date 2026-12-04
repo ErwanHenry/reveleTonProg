@@ -1,8 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CATALOGUE, HYPOTHESES } from '../../src/lib/content-core/rules/config.ts';
@@ -19,7 +17,6 @@ import { HEURES, LABEL } from '../../scripts/lib/veille/launchd.ts';
 import { MOTIFS_RENONCEMENT } from '../../scripts/lib/rapport-import.ts';
 import { CODES_ARRET, CODES_ISSUE } from '../../scripts/lib/veille/codes-auto.ts';
 import { DELAI_CI_MS, DELAI_CI_REESSAI_MS } from '../../scripts/lib/veille/auto.ts';
-import { GEL_AUTO } from '../../scripts/lib/deploiement/gel-auto.ts';
 import { MESSAGE_EN_COURS, MESSAGE_ETRANGER } from '../../scripts/lib/ports-e2e.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -878,57 +875,13 @@ describe('documentation (phase 9) : ADR', () => {
 });
 
 describe('documentation (phase 10) : import de décembre (IMP-03)', () => {
-  const IMPORT = 'Import de décembre (10 au 13 décembre 2026)';
-  const GEL = "Gel d'import (13 au 15 décembre 2026)";
+  const IMPORT = "Import de décembre (remplacé par l'automate)";
   const ANCIEN = 'Importer les statuts data.gouv';
   const script = read('scripts/import-datagouv.ts');
   const scriptsNpm = (JSON.parse(read('package.json')) as { scripts: Record<string, string> }).scripts;
 
-  it("section « Gel d'import » : bornes décidées, interdits, seule exception, run en attente rejeté, fenêtres de 2027 inchangées", () => {
-    const s = sectionRunbook(GEL);
-    for (const needle of ['13 décembre 2026', '15 décembre 2026', '18:00', '23:59', 'retrait_urgence', 'justification', 'scripts/garde-gel.ts']) {
-      assert.ok(s.includes(needle), `« ${needle} » absent de la section « ${GEL} »`);
-    }
-    assert.match(s, /rejet/);
-    assert.match(s, /fusion/);
-  });
-
-  it('le gel d’import suit immédiatement « Gel des scrutins et retrait d’urgence »', () => {
-    const iGel = runbook.search(/^### Gel des scrutins et retrait d'urgence$/m);
-    const iImport = runbook.search(new RegExp(`^### ${GEL.replace(/[()]/g, '\\$&')}$`, 'm'));
-    assert.ok(iGel >= 0 && iImport > iGel);
-    assert.equal(runbook.slice(iGel, iImport).match(/^### /gm)?.length, 1, 'une seule section entre les deux');
-  });
-
   it('les fenêtres de gel de 2027 restent exactement les deux fenêtres des tours (D-09 : règle écrite, pas de garde technique)', () => {
     assert.deepEqual(FENETRES_GEL.map((f) => [f.debut, f.fin]), [['2027-04-17', '2027-04-19'], ['2027-05-01', '2027-05-03']]);
-  });
-
-  it("section « Import de décembre » : branche, ordre de fusion, recréation, preuve d'ancêtre, options, vocabulaire, règle D-08", () => {
-    const s = sectionRunbook(IMPORT);
-    for (const needle of [
-      'import/statuts-2026-12',
-      'relecture/sante',
-      'recréer la branche',
-      '--is-ancestor',
-      '--dry-run',
-      '--format markdown',
-      '--check',
-      'Absents du jeu amont',
-      'STATUT_PLUS_RECENT_NON_RELU',
-      '06237c53-76bd-4224-9805-418e125f0493',
-      '13 décembre 2026 à 12:00',
-      'reporter',
-      'jamais fusionner',
-      'marquer statut',
-      '--hors-perimetre',
-      'data/couverture-themes.yaml',
-      'src/content/couverture/',
-      'gh run list --branch main --status waiting',
-    ]) {
-      assert.ok(s.includes(needle), `« ${needle} » absent de la section « ${IMPORT} »`);
-    }
-    assert.match(s, /aucun agent/i);
   });
 
   it('la liste de contrôle des mises à jour à la main compte huit points et nomme la délégation des points 6 et 7 à l’agent d’IA', () => {
@@ -970,82 +923,6 @@ describe('documentation (phase 10) : import de décembre (IMP-03)', () => {
     }
   });
 
-  it('WR-05 : le worktree d’import existe avant que la table soit écrite, et la table est écrite dans ce worktree', () => {
-    const s = sectionRunbook(IMPORT);
-    const deroule = s.slice(s.indexOf('**Déroulé.**'), s.indexOf('**Si `main` avance'));
-    const iWorktree = deroule.indexOf('git worktree add -b import/statuts-2026-12 ../reveleTonProg-import origin/main');
-    const iDecisions = deroule.indexOf("**Décisions d'Erwan**");
-    const iDiff = deroule.indexOf('git diff --stat data/import/correspondances.yaml');
-    const iAdd = deroule.indexOf('git add data/import/correspondances.yaml');
-    assert.ok(iWorktree >= 0 && iDecisions > iWorktree, 'le worktree doit précéder les décisions');
-    assert.ok(iDiff > iDecisions && iAdd > iDiff, 'git diff --stat avant le commit de la table');
-    const decisions = deroule.slice(iDecisions, deroule.indexOf('\n', iDecisions));
-    assert.ok(decisions.includes('../reveleTonProg-import/data/import/correspondances.yaml'), 'la table est écrite dans le worktree d’import');
-  });
-
-  it('WR-07 : « relecture santé fusionnée » se vérifie par la pull request fusionnée, comme le plan 10-05', () => {
-    const s = sectionRunbook(IMPORT);
-    const condition = s.split('\n').find((l) => /^1\. La branche `relecture\/sante`/.test(l)) ?? '';
-    assert.ok(condition.includes('gh pr list --head relecture/sante --state merged --json number --jq length'), condition);
-    assert.doesNotMatch(condition.replace(/[^.]*information[^.]*\./g, ''), /--is-ancestor/, '--is-ancestor ne décide pas de la condition');
-    const plan = read('.planning/phases/10-import-de-d-cembre/10-05-PLAN.md');
-    assert.ok(plan.includes('gh pr list --head relecture/sante --state merged --json number --jq length'), 'même commande que le plan 10-05');
-  });
-
-  it('WR-08 : une date au mois seulement (refus de marquer, conflit de l’import) a sa conduite, décidée par Erwan seul', () => {
-    const s = sectionRunbook(IMPORT);
-    const debut = s.indexOf('**Date au mois seulement.**');
-    assert.ok(debut >= 0, 'paragraphe « Date au mois seulement » absent');
-    const p = s.slice(debut, s.indexOf('**Liste de contrôle', debut));
-    for (const needle of ['un statut relu exige une date complète', 'au mois seulement, dans le mois du dernier statut', 'source primaire', 'ajoutée par cet import', 'marquer statut', 'STATUT_PLUS_RECENT_NON_RELU', 'reporter']) {
-      assert.ok(p.includes(needle), `« ${needle} » absent du paragraphe`);
-    }
-    assert.match(p, /aucun agent ne complète/i);
-    // le message que cite le RUNBOOK est bien celui de l'outil (scripts/lib/relecture/commandes/marquer.ts, lu seulement)
-    assert.ok(read('scripts/lib/relecture/commandes/marquer.ts').includes('un statut relu exige une date complète'));
-    assert.ok(read('scripts/lib/datagouv.ts').includes('au mois seulement, dans le mois du dernier statut'));
-  });
-
-  it('WR-06 : la commande range-diff du RUNBOOK, rejouée sur une branche jetable, apparie les seuls commits d’import', () => {
-    const s = sectionRunbook(IMPORT);
-    const commande = /git range-diff ([^`\n]+)/.exec(s)?.[1]?.trim();
-    assert.ok(commande, 'commande git range-diff absente');
-    assert.ok(s.includes('git log --oneline origin/main..import/statuts-2026-12 | wc -l'), 'compte des commits recréés absent');
-    const depot = fs.mkdtempSync(path.join(os.tmpdir(), 'rtp-range-diff-'));
-    try {
-      const git = (...args: string[]): string => {
-        const r = spawnSync('git', args, { cwd: depot, encoding: 'utf8' });
-        assert.equal(r.status, 0, `git ${args.join(' ')} : ${r.stderr}`);
-        return r.stdout;
-      };
-      const commit = (fichier: string, message: string): void => {
-        fs.writeFileSync(path.join(depot, fichier), `${message}\n`);
-        git('add', fichier);
-        git('commit', '-q', '-m', message);
-      };
-      git('init', '-q', '-b', 'main');
-      git('config', 'user.name', 'Essai');
-      git('config', 'user.email', 'essai@exemple.test');
-      git('config', 'commit.gpgsign', 'false');
-      commit('a.txt', 'main initial');
-      git('switch', '-q', '-c', 'import/statuts-2026-12-ancienne');
-      commit('table.txt', 'table');
-      commit('outil.txt', 'sortie de l’outil');
-      commit('relecture.txt', 'relecture');
-      git('switch', '-q', 'main');
-      commit('b.txt', 'main avance');
-      git('update-ref', 'refs/remotes/origin/main', 'main');
-      git('switch', '-q', '-c', 'import/statuts-2026-12', 'origin/main');
-      for (const sha of git('log', '--format=%H', '--reverse', 'origin/main..import/statuts-2026-12-ancienne').trim().split('\n')) git('cherry-pick', sha);
-      const sortie = git('range-diff', ...commande.split(/\s+/)).trim().split('\n');
-      assert.equal(sortie.length, 3, sortie.join('\n'));
-      for (const l of sortie) assert.match(l, /^\s*\d+:\s+[0-9a-f]+ = \s*\d+:\s+[0-9a-f]+ /, `commit non apparié : ${l}`);
-      assert.equal(git('log', '--oneline', 'origin/main..import/statuts-2026-12').trim().split('\n').length, 3);
-    } finally {
-      fs.rmSync(depot, { recursive: true, force: true });
-    }
-  });
-
   it('WR-10 : la garde de volume et son option --accepter-absents sont documentées, décision d’Erwan seul', () => {
     const ancien = sectionRunbook(ANCIEN);
     for (const needle of ['--accepter-absents', '20 %', 'jeu vide', 'garde de volume']) assert.ok(ancien.includes(needle), `« ${needle} » absent de « ${ANCIEN} »`);
@@ -1056,21 +933,11 @@ describe('documentation (phase 10) : import de décembre (IMP-03)', () => {
     assert.match(ligne, /un agent n'ajoute jamais cette option/);
   });
 
-  it('IN-07 : la répétition du matin capte le rapport sans l’en-tête de npm (npm run -s)', () => {
-    const s = sectionRunbook(IMPORT);
-    for (const m of s.matchAll(/npm run (-s )?import:datagouv[^`\n]* > /g)) assert.equal(m[1], '-s ', `redirection sans -s : ${m[0]}`);
-    assert.ok(s.includes('npm run -s import:datagouv -- --dry-run --format markdown > /tmp/rapport-matin.md'));
-  });
-
   it('IN-08 : aucun compte de lignes en dur dans la liste de contrôle de l’audit, et l’étape 8 n’annonce pas un nombre périmé', () => {
     // les critères R1 à R11 servent à chaque audit : aucun compte de lignes en dur (le journal daté garde les siens)
     const criteres = read('docs/AUDIT-TEST-CROISE.md').split('\n').filter((l) => /^\| R\d+ \|/.test(l));
     assert.ok(criteres.length >= 11);
     for (const l of criteres) assert.doesNotMatch(l, /\b\d+ sur \d+\b/, l);
-    const s = sectionRunbook(IMPORT);
-    const etape8 = s.split('\n').find((l) => l.startsWith('8. **Preuves en local**')) ?? '';
-    assert.doesNotMatch(etape8, /trois avertissements/);
-    assert.match(etape8, /avant l'import/);
   });
 
   it('WR-02 : une date amont qui recule pour un statut inchangé est une information, et les écarts restants ont leur issue', () => {
@@ -1082,8 +949,23 @@ describe('documentation (phase 10) : import de décembre (IMP-03)', () => {
     assert.doesNotMatch(read('scripts/lib/instantane.ts'), /champ: 'date'/, 'plus aucune erreur « date » dans la cohérence');
   });
 
+  it('décision du 2026-12-04 : import à la main abandonné, retenue et gel de décembre retirés', () => {
+    const s = sectionRunbook(IMPORT);
+    for (const needle of ['2026-12-04', '« Drop the manual import »', 'Mise à jour autonome des statuts']) {
+      assert.ok(s.includes(needle), `« ${needle} » absent de la section « ${IMPORT} »`);
+    }
+    assert.doesNotMatch(runbook, /^### Gel d'import/m);
+    for (const interdit of ['13 décembre 2026 à 18:00', '10 décembre 2026 00:00', '15 décembre 2026 à 23:59', 'git worktree add -b import/statuts-2026-12']) {
+      assert.ok(!runbook.includes(interdit), `« ${interdit} » ne doit plus figurer dans le RUNBOOK`);
+    }
+    const debut = architecture.indexOf('### ADR-065 : ');
+    const fin = architecture.indexOf('\n## ', debut);
+    const adr = architecture.slice(debut, fin < 0 ? undefined : fin);
+    assert.ok(adr.includes('Amendement du 2026-12-04'));
+  });
+
   it('aucun tiret long ni demi-long, aucun mot interdit, aucun secret dans les sections de l’import', () => {
-    for (const titre of [IMPORT, GEL, ANCIEN]) {
+    for (const titre of [IMPORT, ANCIEN]) {
       const s = sectionRunbook(titre);
       assert.doesNotMatch(s, /[–—]/, `tiret long ou demi-long dans « ${titre} »`);
       assert.deepEqual(motsInterdits(s, { exempterCitations: false }), [], `mot interdit dans « ${titre} »`);
@@ -1257,13 +1139,13 @@ describe('documentation (phase 10.1) : veille des candidatures', () => {
     for (const c of SOUS_COMMANDES_VEILLE.filter((x) => x !== 'lancer')) assert.ok(s.includes(`npm run veille -- ${c}`), `${c} non documentée`);
   });
 
-  it('heures, étiquette launchd, services du Trousseau, motifs et gel d’import conformes au code', () => {
+  it('heures, étiquette launchd, services du Trousseau et motifs conformes au code, plus de gel d’import', () => {
     const s = section();
     for (const h of HEURES) assert.ok(s.includes(`${h} h`), `${h} h`);
     assert.ok(s.includes(LABEL));
     for (const v of Object.values(SERVICES)) assert.ok(s.includes(v), v);
     for (const m of MOTIFS_RENONCEMENT) assert.ok(s.includes(`\`${m}\``), m);
-    assert.ok(s.includes('13 décembre 2026 à 18:00') && s.includes('15 décembre 2026 à 23:59'));
+    assert.ok(!s.includes('13 décembre 2026'));
     assert.ok(s.includes('ralliement') && s.includes('sans nommer la candidature soutenue'));
   });
 
@@ -1284,7 +1166,7 @@ describe('documentation (phase 10.1) : veille des candidatures', () => {
 });
 
 describe('documentation (phase 10.3) : règles d’écriture et comptes', () => {
-  const titre = 'Import de décembre (10 au 13 décembre 2026)';
+  const titre = "Import de décembre (remplacé par l'automate)";
   it('le README n’annonce aucun compte écrit en dur', () => {
     assert.doesNotMatch(readme, /\b\d+ (candidats importés|personnalités)\b/);
   });
@@ -1407,11 +1289,11 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     }
   });
 
-  it('retenue : mêmes dates que GEL_AUTO', () => {
+  it('questions : réponse n° 1 tranchée le 2026-12-04, plus de retenue de décembre', () => {
     const q = sous('Questions à confirmer par Erwan');
-    assert.ok(q.includes('10 décembre 2026') && q.includes('15 décembre 2026 à 23:59'));
-    assert.equal(GEL_AUTO.debut.toISOString(), new Date('2026-12-10T00:00:00+01:00').toISOString());
-    assert.equal(GEL_AUTO.fin.toISOString(), new Date('2026-12-15T23:59:59+01:00').toISOString());
+    assert.ok(q.includes('2026-12-04') && q.includes('« Drop the manual import »'));
+    assert.ok(!section.includes('10 décembre 2026 00:00'));
+    assert.ok(!sous('Codes et alertes').includes('retenue en cours'));
   });
 
   it('la section n’a ni tiret long ni mot interdit, ni jeton, ni valeur de jeton d’agent', () => {
