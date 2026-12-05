@@ -114,6 +114,7 @@ None yet.
 | 261203-jlz | Faux rouges sous charge : maintenance git du gabarit de test coupée, sous-commande de l'automate tuée par délai = arrêt transitoire controle_inacheve, sortie gardée et code 3 de ci:local | 2026-12-03 | f857aec | [261203-jlz-faux-rouge-des-builds-sous-charge](./quick/261203-jlz-faux-rouge-des-builds-sous-charge/) |
 | 261204-ibm | Aucun orphelin après un arrêt sur délai (arbre des descendants tué, étapes de ci:local isolées) et ports e2e libérés ou refus clair | 2026-12-04 | 9ffdf3b | [261204-ibm-serveurs-e2e-orphelins](./quick/261204-ibm-serveurs-e2e-orphelins/) |
 | 261204-rcu | Import manuel de décembre remplacé par l'automate : retenue du 10 au 15 et gel d'import du 13 au 15 décembre supprimés, gels légaux inchangés, phase 10 close (décision d'Erwan du 2026-12-04) | 2026-12-04 | 37cb36d | [261204-rcu-abandon-de-l-import-manuel](./quick/261204-rcu-abandon-de-l-import-manuel/) |
+| 261205-u6a | Le lanceur de la veille attend le réseau (30 essais au plus) avant le premier git fetch : plus de passage hors_ligne au réveil du Mac | 2026-12-05 | à fusionner | [261205-u6a-lanceur-attend-le-reseau](./quick/261205-u6a-lanceur-attend-le-reseau/) |
 
 ## Deferred Items
 
