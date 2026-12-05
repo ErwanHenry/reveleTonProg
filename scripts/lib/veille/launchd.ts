@@ -80,6 +80,13 @@ REFERENCE=${sh(p.reference)}
 FNM=${sh(p.fnm)}
 ARBRE="$RTP_VEILLE_DIR/arbre"
 echo "--- veille $(date '+%Y-%m-%d %H:%M:%S') ---"
+# Au réveil du Mac le DNS tarde : attendre github.com (30 essais de 5 s au plus, 10 s entre deux), puis continuer quoi qu'il arrive.
+ESSAI=0
+until /usr/bin/curl --silent --head --max-time 5 --output /dev/null https://github.com; do
+  ESSAI=$((ESSAI + 1))
+  if [ "$ESSAI" -ge 30 ]; then echo "réseau absent après 30 essais : le passage continue hors ligne"; break; fi
+  sleep 10
+done
 if ! git -C "$DEPOT" fetch --quiet origin; then echo "fetch impossible : passage hors ligne"; fi
 if [ ! -e "$ARBRE/.git" ]; then
   git -C "$DEPOT" worktree add --detach --quiet "$ARBRE" "$REFERENCE"

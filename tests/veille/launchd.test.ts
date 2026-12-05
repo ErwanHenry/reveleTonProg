@@ -62,6 +62,10 @@ describe('lanceur de la veille', () => {
     assert.equal(t.trimEnd().split('\n').at(-1), 'exec "$FNM" exec --using=24 node scripts/veille.ts auto');
     assert.match(t, /"\$FNM" exec --using=24 npm ci --ignore-scripts --no-audit --no-fund --silent/);
     assert.match(t, /^if ! git -C "\$DEPOT" fetch --quiet origin; then echo "fetch impossible : passage hors ligne"; fi$/m);
+    // Attente du réseau (DNS tardif au réveil du Mac), bornée, avant le premier fetch, sans jamais bloquer le passage.
+    assert.match(t, /^until \/usr\/bin\/curl --silent --head --max-time 5 --output \/dev\/null https:\/\/github\.com; do$/m);
+    assert.match(t, /if \[ "\$ESSAI" -ge 30 \]; then echo "[^"]+"; break; fi/);
+    assert.ok(t.indexOf('until /usr/bin/curl') < t.indexOf('fetch --quiet origin'), "l'attente précède le fetch");
     assert.doesNotMatch(t, /push|telegram|hc-ping|security /i);
     assert.equal(cheminLanceur(P.dossier), `${P.dossier}/lancer.sh`);
   });
