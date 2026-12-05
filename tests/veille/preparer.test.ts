@@ -195,14 +195,15 @@ function mondePrep(): MondePrep {
 const deps = (m: MondePrep, quand = '2026-11-20T09:00:00+01:00') => ({ dossier: m.dossier, depot: m.depot, executer: m.executer, maintenant: () => new Date(quand), node: 'node', journal: (l: string) => m.journal.push(l) });
 
 describe('veille preparer', () => {
-  it('gel d’import de décembre et gels des tours : refus, code 5, aucune commande', () => {
-    for (const quand of ['2026-12-13T18:00:00+01:00', '2026-12-15T23:59:00+01:00', '2027-04-18T12:00:00+02:00']) {
+  it('gels des tours : refus, code 5, aucune commande ; plus de gel d’import en décembre 2026 (décision du 2026-12-04)', () => {
+    for (const quand of ['2027-04-18T12:00:00+02:00', '2027-05-02T12:00:00+02:00']) {
       const m = mondePrep();
       assert.throws(() => preparerImport(deps(m, quand)), (e: Error) => e instanceof ArretPreparer && e.code === 5);
       assert.equal(m.appels.length, 0);
     }
-    assert.doesNotThrow(() => verifierGel(new Date('2026-12-13T17:59:00+01:00')));
-    assert.doesNotThrow(() => verifierGel(new Date('2026-12-16T00:00:00+01:00')));
+    for (const quand of ['2026-12-12T12:00:00+01:00', '2026-12-13T18:00:00+01:00', '2026-12-14T12:00:00+01:00', '2026-12-15T23:59:00+01:00', '2026-12-16T00:00:00+01:00']) {
+      assert.doesNotThrow(() => verifierGel(new Date(quand)), quand);
+    }
   });
 
   it('décisions en attente : worktree créé depuis origin/main, commandes decider listées, code 3, aucun import', () => {

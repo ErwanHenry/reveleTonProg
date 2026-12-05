@@ -202,8 +202,18 @@ describe('passage : interrupteur, à blanc, publication', () => {
     noter(m);
   });
 
-  it('marqueur présent pendant la retenue de décembre : gel, rien poussé, rien déployé', async () => {
+  it('marqueur présent le 2026-12-12 : plus de retenue de décembre (décision du 2026-12-04), publié', async () => {
     const m = avecPersonne({ marqueurActif: true, maintenant: '2026-12-12T09:00:00+01:00' });
+    const { deps, suivi } = scripter(m);
+    const r = await passer(m, deps);
+    assert.equal(r.code, 'publie', JSON.stringify(r));
+    assert.equal(r.sortie, 0);
+    assert.equal(suivi.deployer.length, 1);
+    noter(m);
+  });
+
+  it('marqueur présent pendant un gel des scrutins : gel, rien poussé, rien déployé', async () => {
+    const m = avecPersonne({ marqueurActif: true, maintenant: '2027-04-18T09:00:00+02:00' });
     const avant = m.shaOrigine();
     const { deps, suivi } = scripter(m);
     const r = await passer(m, deps);
@@ -219,7 +229,7 @@ describe('passage : interrupteur, à blanc, publication', () => {
     const m = avecPersonne({ marqueurActif: true });
     let t = new Date('2026-12-09T09:00:00+01:00');
     const avant = m.shaOrigine();
-    const { deps, suivi } = scripter(m, {}, { maintenant: () => t, apresEcriture: () => (t = new Date('2026-12-12T09:00:00+01:00')) });
+    const { deps, suivi } = scripter(m, {}, { maintenant: () => t, apresEcriture: () => (t = new Date('2027-04-18T09:00:00+02:00')) });
     const r = await passer(m, deps);
     assert.equal(r.code, 'gel', JSON.stringify(r));
     assert.equal(m.shaOrigine(), avant);
@@ -457,7 +467,7 @@ describe('déploiement : retenue, reprise, état pousse_non_deploye', () => {
   it('reprise sans marqueur (mode à blanc) ou pendant un gel : rien n\'est déployé, phase inchangée, alerte dédupliquée', async () => {
     for (const [o, code] of [
       [{ marqueurActif: false }, 'reprise_a_blanc'],
-      [{ marqueurActif: true, maintenant: '2026-12-12T09:00:00+01:00' }, 'gel'],
+      [{ marqueurActif: true, maintenant: '2027-04-18T09:00:00+02:00' }, 'gel'],
     ] as const) {
       const m = monde(o);
       semerPousse(m, m.shaOrigine());
@@ -940,7 +950,7 @@ describe("mise en ligne de main par l'automate (quick 261203-ch6)", () => {
   });
 
   it('gel : rien pour main ; gel qui commence pendant ci:local de main : gel, rien déployé ni poussé', async () => {
-    const m = avecPersonne({ marqueurActif: true, maintenant: '2026-12-12T09:00:00+01:00' });
+    const m = avecPersonne({ marqueurActif: true, maintenant: '2027-04-18T09:00:00+02:00' });
     const ancien = m.shaOrigine();
     const tete = avancerMain(m);
     const { deps, suivi } = serveur(m, ancien);
@@ -955,7 +965,7 @@ describe("mise en ligne de main par l'automate (quick 261203-ch6)", () => {
     const ancien2 = m2.shaOrigine();
     const tete2 = avancerMain(m2);
     let t = new Date('2026-12-09T09:00:00+01:00');
-    const s2 = serveur(m2, ancien2, {}, { maintenant: () => t, lancer: auPremierCi(m2, () => (t = new Date('2026-12-12T09:00:00+01:00'))) });
+    const s2 = serveur(m2, ancien2, {}, { maintenant: () => t, lancer: auPremierCi(m2, () => (t = new Date('2027-04-18T09:00:00+02:00'))) });
     const r2 = await passer(m2, s2.deps);
     assert.equal(r2.code, 'gel', JSON.stringify(r2));
     assert.equal(r2.sortie, 3);

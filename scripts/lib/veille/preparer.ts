@@ -18,9 +18,6 @@ import type { Executer } from './alertes.ts';
 import { classerVeille, resumeVeilleMarkdown } from './classer.ts';
 import { ecrirePrive, lireEtat } from './etat.ts';
 
-/** Gel d'import décidé le 2026-11-13 (RUNBOOK « Gel d'import ») : bornes incluses, heure de Paris. */
-export const GEL_IMPORT = { debut: new Date('2026-12-13T18:00:00+01:00'), fin: new Date('2026-12-15T23:59:59+01:00') };
-
 export class ArretPreparer extends Error {
   readonly code: number;
   constructor(code: number, message: string) {
@@ -51,11 +48,8 @@ export interface ResultatPreparer {
   corps: string | null;
 }
 
-/** Refus pendant le gel d'import de décembre 2026 et les fenêtres de garde-gel.ts (2027). */
+/** Refus pendant les fenêtres de garde-gel.ts (gels des scrutins de 2027) ; plus de gel d'import en décembre 2026 (décision d'Erwan du 2026-12-04). */
 export function verifierGel(instant: Date): void {
-  if (instant >= GEL_IMPORT.debut && instant <= GEL_IMPORT.fin) {
-    throw new ArretPreparer(5, 'gel d’import du 13 décembre 2026 à 18:00 au 15 décembre 2026 à 23:59 : aucune préparation ; la veille continue de détecter (RUNBOOK, Gel d’import)');
-  }
   const g = evaluerGel(instant, false, '');
   if (g.gele) throw new ArretPreparer(5, `${g.motif} : aucune préparation ; la veille continue de détecter`);
 }

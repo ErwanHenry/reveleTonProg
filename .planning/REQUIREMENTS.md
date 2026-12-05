@@ -62,7 +62,7 @@ Les exigences v1.0 (53, toutes validées) sont archivées dans `milestones/v1.0-
 
 - [x] **IMP-01**: Les lectures YAML des outils d'import et d'archivage passent par un analyseur plafonné (alias, clés en double), comme content-core
 - [x] **IMP-02**: La CI vérifie la cohérence entre l'instantané data.gouv et les fichiers candidats, et un piège couvre « l'import ajoute un candidat déclaré à un thème publié »
-- [ ] **IMP-03**: L'import des statuts de décembre passe par une répétition à blanc puis une pull request dédiée dont le diff (nouveaux, retirés, changés) est relu par Erwan ; la production n'en est affectée qu'après relecture
+- [x] **IMP-03**: L'import des statuts de décembre passe par une répétition à blanc puis une pull request dédiée dont le diff (nouveaux, retirés, changés) est relu par Erwan ; la production n'en est affectée qu'après relecture ; remplacée le 2026-12-04 par l'automate de la phase 10.3 (décision d'Erwan, « Drop the manual import »)
 
 ### Finitions visuelles (ajoutées le 2026-11-12, décision d'Erwan « Audit puis finitions »)
 
@@ -100,7 +100,7 @@ Les exigences v1.0 (53, toutes validées) sont archivées dans `milestones/v1.0-
 ### Mise à jour autonome des statuts (ajoutées le 2026-11-26, D-01 à D-04)
 
 - [ ] **AUTO-01**: Un passage planifié détecte un changement de statut amont, l'écrit par règles fixes et gabarits, le fait relire par deux agents sans outil, passe `ci:local` complet, pousse en avance rapide et déploie, sans toucher un texte de mesure
-- [ ] **AUTO-02**: L'automate s'arrête avec une alerte à code fermé au moindre doute (cas réservés, gel, retenue du 10 au 15 décembre 2026, contrôle rouge) et livre désactivé : à blanc tant que le marqueur d'activation est absent
+- [ ] **AUTO-02**: L'automate s'arrête avec une alerte à code fermé au moindre doute (cas réservés, gel des scrutins, contrôle rouge ; retenue de décembre supprimée le 2026-12-04, décision d'Erwan) et livre désactivé : à blanc tant que le marqueur d'activation est absent
 - [ ] **AUTO-03**: La clé de déploiement automatique est distincte et restreinte côté serveur par `--auto`, installée après la mise à jour du script serveur, avec une sonde de restriction
 - [ ] **AUTO-04**: Aucun secret ne fuit, un interrupteur d'arrêt existe et la procédure de retrait de la clé automatique est au RUNBOOK, gardée par un test de documentation
 
@@ -178,7 +178,7 @@ Les exigences v1.0 (53, toutes validées) sont archivées dans `milestones/v1.0-
 | LOC-04 | Phase 9.2 | Complete |
 | IMP-01 | Phase 10 | Complete |
 | IMP-02 | Phase 10 | Complete |
-| IMP-03 | Phase 10 | Pending |
+| IMP-03 | Phase 10 | Superseded by Phase 10.3 (2026-12-04) |
 | VEI-01 | Phase 10.1 | Complete |
 | VEI-02 | Phase 10.1 | Complete |
 | VEI-03 | Phase 10.1 | Complete |
