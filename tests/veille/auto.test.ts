@@ -785,8 +785,8 @@ describe('ci:local : délai et nouvel essai (quick 261203-0kr)', () => {
   it('lancementCiLocal : groupe isolé, script ci-local dans le worktree', () => {
     const l = lancementCiLocal('/chemin/node', '/wt', { PATH: '/bin' }, DELAI_CI_MS);
     assert.deepEqual(l, { commande: '/chemin/node', args: ['scripts/ci-local.ts'], cwd: '/wt', env: { PATH: '/bin' }, delaiMs: DELAI_CI_MS, libelle: 'ci:local', isole: true });
-    assert.equal(DELAI_CI_MS, 75 * 60_000);
-    assert.equal(DELAI_CI_REESSAI_MS, 90 * 60_000);
+    assert.equal(DELAI_CI_MS, 105 * 60_000);
+    assert.equal(DELAI_CI_REESSAI_MS, 120 * 60_000);
   });
 
   it('vraie étape rouge : ci_rouge, un seul lancement', async () => {
@@ -804,17 +804,17 @@ describe('ci:local : délai et nouvel essai (quick 261203-0kr)', () => {
     sansPoussee(m);
   });
 
-  it('délai dépassé deux fois : ci_inachevee, deux lancements isolés (75 puis 90 min), commit local, rien poussé', async () => {
+  it('délai dépassé deux fois : ci_inachevee, deux lancements isolés (105 puis 120 min), commit local, rien poussé', async () => {
     const m = monde({ modifierAmont: nouvelle(), ciLocal: ['delai', 'delai'] });
     const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
     assert.equal(r.code, 'ci_inachevee', JSON.stringify(r));
     assert.deepEqual(lancementsCi(m).map((a) => [a.delaiMs, a.isole]), [[DELAI_CI_MS, true], [DELAI_CI_REESSAI_MS, true]]);
     assert.notEqual(git(m.worktree, ['rev-parse', 'HEAD']), git(m.depot, ['rev-parse', 'origin/main']), 'commit local présent');
     sansPoussee(m);
-    assert.match(readFileSync(r.code === 'ci_inachevee' ? (r.rapport ?? '') : '', 'utf8'), /délai dépassé deux fois \(75 puis 90 min\)/);
+    assert.match(readFileSync(r.code === 'ci_inachevee' ? (r.rapport ?? '') : '', 'utf8'), /délai dépassé deux fois \(105 puis 120 min\)/);
   });
 
-  it('délai puis vert : pret, nouvel essai avec 90 min', async () => {
+  it('délai puis vert : pret, nouvel essai avec 120 min', async () => {
     const m = monde({ modifierAmont: nouvelle(), ciLocal: ['delai', 'vert'] });
     const r = await preparerPassage(m.deps, { mode: 'a_blanc' });
     assert.equal(r.code, 'pret', JSON.stringify(r));

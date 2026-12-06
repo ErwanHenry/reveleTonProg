@@ -703,7 +703,7 @@ describe('contrat de la ligne resultat= de deploy:auto (CR-01)', () => {
 describe('ci:local : délai dépassé et nouvel essai (quick 261203-0kr)', () => {
   const lancementsCi = (m: MondeAuto): { delaiMs?: number; isole?: boolean }[] => m.appels().filter((a) => (a.args[0] ?? '').endsWith('scripts/ci-local.ts'));
 
-  it('délai dépassé puis vert : publié, deux lancements isolés (75 puis 90 min)', async () => {
+  it('délai dépassé puis vert : publié, deux lancements isolés (105 puis 120 min)', async () => {
     const m = avecPersonne({ marqueurActif: true, ciLocal: ['delai', 'vert'] });
     const avant = m.shaOrigine();
     const { deps } = scripter(m);
@@ -1068,7 +1068,7 @@ describe('table des codes après commit et garde-fous du code', () => {
 describe('ci:local sortie 3 (quick 261203-jlz)', () => {
   const lancementsCi = (m: MondeAuto): AppelMonde[] => m.appels().filter((a) => (a.args[0] ?? '').endsWith('scripts/ci-local.ts'));
 
-  it('sortie 3 puis vert : publié, deux lancements isolés (75 puis 90 min)', async () => {
+  it('sortie 3 puis vert : publié, deux lancements isolés (105 puis 120 min)', async () => {
     const m = avecPersonne({ marqueurActif: true, ciLocal: ['delai_etape', 'vert'] });
     const avant = m.shaOrigine();
     const { deps } = scripter(m);
