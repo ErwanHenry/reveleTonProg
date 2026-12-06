@@ -115,6 +115,7 @@ None yet.
 | 261204-ibm | Aucun orphelin après un arrêt sur délai (arbre des descendants tué, étapes de ci:local isolées) et ports e2e libérés ou refus clair | 2026-12-04 | 9ffdf3b | [261204-ibm-serveurs-e2e-orphelins](./quick/261204-ibm-serveurs-e2e-orphelins/) |
 | 261204-rcu | Import manuel de décembre remplacé par l'automate : retenue du 10 au 15 et gel d'import du 13 au 15 décembre supprimés, gels légaux inchangés, phase 10 close (décision d'Erwan du 2026-12-04) | 2026-12-04 | 37cb36d | [261204-rcu-abandon-de-l-import-manuel](./quick/261204-rcu-abandon-de-l-import-manuel/) |
 | 261205-u6a | Le lanceur de la veille attend le réseau (30 essais au plus) avant le premier git fetch : plus de passage hors_ligne au réveil du Mac | 2026-12-05 | à fusionner | [261205-u6a-lanceur-attend-le-reseau](./quick/261205-u6a-lanceur-attend-le-reseau/) |
+| 261205-w3k | Délais de ci:local élargis pour un Mac lent : étapes test et e2e 75 min, ci:local 105 puis 120 min, pire passage 4 h 55 (main) et 10 h 10 (avec le jeu) | 2026-12-05 | à fusionner | [261205-w3k-delais-ci-local-mac-lent](./quick/261205-w3k-delais-ci-local-mac-lent/) |
 
 ## Deferred Items
 

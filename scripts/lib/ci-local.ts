@@ -136,7 +136,8 @@ export const ETAPES: readonly EtapeLocale[] = [
     env: {},
     parite: 'identique',
     // Environ trois fois la durée sous charge (16 min), comme DELAI_CI_MS ; tuée à ce délai : `delai` (quick 261203-jlz).
-    delaiMs: 45 * MIN,
+    // 75 min depuis le quick 261205-w3k : un Mac lent (Spotlight, antivirus) a dépassé 45 min le 2026-12-05.
+    delaiMs: 75 * MIN,
     heriter: true,
   },
   {
@@ -240,7 +241,7 @@ export const ETAPES: readonly EtapeLocale[] = [
     commande: ['npm', 'run', 'e2e'],
     env: {},
     parite: 'identique',
-    delaiMs: 45 * MIN,
+    delaiMs: 75 * MIN,
     heriter: true,
   },
 ];

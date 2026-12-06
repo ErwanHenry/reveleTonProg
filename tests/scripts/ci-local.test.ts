@@ -710,13 +710,13 @@ describe('executerEtapes : classement delai (quick 261203-jlz)', () => {
     }
   });
 
-  it('étape test : sortie capturée et recopiée (copier: true), jamais héritée ; délai de 45 min', async () => {
+  it('étape test : sortie capturée et recopiée (copier: true), jamais héritée ; délai de 75 min', async () => {
     const f = fauxLanceur();
     await executerUne(ETAPE_TEST, f);
     const l = f.appels.find((a) => a.commande === 'npm' && a.args[0] === 'test');
     assert.equal(l?.copier, true);
     assert.notEqual(l?.heriter, true);
-    assert.equal(l?.delaiMs, 45 * 60_000);
+    assert.equal(l?.delaiMs, 75 * 60_000);
   });
 });
 

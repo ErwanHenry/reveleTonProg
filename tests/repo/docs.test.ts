@@ -1226,11 +1226,11 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     assert.ok(s.includes('autour de chaque mention du nom'), '« autour de chaque mention du nom » absent');
   });
 
-  it('ci:local (quick 261203-0kr) : ci_inachevee, délais de 75 puis 90 min dits dans Pannes et conformes au code', () => {
+  it('ci:local (quick 261203-0kr) : ci_inachevee, délais de 105 puis 120 min dits dans Pannes et conformes au code', () => {
     const s = sous('Pannes');
-    for (const x of ['ci_inachevee', '75 min', '90 min']) assert.ok(s.includes(x), `« ${x} » absent de « Pannes »`);
-    assert.equal(DELAI_CI_MS, 75 * 60_000);
-    assert.equal(DELAI_CI_REESSAI_MS, 90 * 60_000);
+    for (const x of ['ci_inachevee', '105 min', '120 min']) assert.ok(s.includes(x), `« ${x} » absent de « Pannes »`);
+    assert.equal(DELAI_CI_MS, 105 * 60_000);
+    assert.equal(DELAI_CI_REESSAI_MS, 120 * 60_000);
   });
 
   it('mise en ligne de main (quick 261203-ch6) : décision datée, codes, pannes, constat CHEMINS_HORS_SITE', () => {

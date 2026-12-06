@@ -102,14 +102,14 @@ const MIN = 60_000;
 
 /**
  * Délais de ci:local (quick 261203-0kr). ci:local dure environ 22 min ; il a dépassé 60 min sous charge (une autre
- * suite npm test en parallèle). Un délai trop court gaspille toute l'exécution ; 75 min reste plus de trois fois la
+ * suite npm test en parallèle). Un délai trop court gaspille toute l'exécution ; 105 min reste près de cinq fois la
  * durée normale et détecte encore un blocage. Depuis le quick 261203-ch6, un passage peut lancer deux ci:local (tête
- * de main, puis commit du jeu), chacun au plus 75 + 90 = 165 min : pire cas d'environ 8 h 10 hors agents, sous les
+ * de main, puis commit du jeu), chacun au plus 105 + 120 = 225 min : pire cas d'environ 10 h 10 hors agents, sous les
  * écarts de 11 h et 13 h entre les passages de 8 h et 19 h ; un débordement fait reporter le passage suivant par le
  * verrou de la veille (`verrou_pris`), jamais deux passages en même temps.
  */
-export const DELAI_CI_MS = 75 * MIN;
-export const DELAI_CI_REESSAI_MS = 90 * MIN;
+export const DELAI_CI_MS = 105 * MIN;
+export const DELAI_CI_REESSAI_MS = 120 * MIN;
 
 /**
  * Délais des sous-commandes de la préparation (quick 261203-jlz), injectables par DependancesAuto.delais ; défauts de
@@ -924,7 +924,7 @@ async function refuserReprise(p: Passage, sha: string): Promise<ResultatAuto> {
  * `deploy-auto deployer <tête>`. Ensuite seulement le jeu est traité, et son commit part de cette tête.
  *
  * Le reçu de ci:local est par SHA : il ne couvre jamais le commit du jeu, qui passe son propre ci:local. Durée du pire
- * passage (bornes des délais) : environ 3 h 55 pour main, environ 8 h 10 hors agents avec le jeu ; les passages sont
+ * passage (bornes des délais) : environ 4 h 55 pour main, environ 10 h 10 hors agents avec le jeu ; les passages sont
  * espacés de 11 h et 13 h, et un passage qui déborde fait reporter le suivant par le verrou de la veille.
  *
  * Un arrêt ici ne marque jamais le jeu traité (ni `empreinteTraitee` ni `empreinteEnCours` ne changent). Une tête dont
