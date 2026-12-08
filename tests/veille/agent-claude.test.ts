@@ -643,7 +643,7 @@ describe('sources longues (quick 261203-0kr)', { concurrency: 4 }, () => {
     assert.ok(!blocNonFiable(e).startsWith('Texte de remplissage'));
     assert.ok(e.length < 31_500);
     assert.match(e, /extraits autour du nom/);
-    assert.match(e, /sans jamais écrire \[\.\.\.\] ni relier deux extraits/);
+    assert.match(e, /une phrase entière recopiée caractère par caractère, sans aucun point de suspension ni crochet/);
   });
 
   it('statut : nom de famille absent du texte complet : nom_absent, aucun agent', async () => {
