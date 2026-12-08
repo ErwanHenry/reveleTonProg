@@ -820,6 +820,21 @@ export function lireResultat(sortie: string, status: number | null = null): stri
   return dernier;
 }
 
+/**
+ * Raison d'un refus de déploiement, pour le journal local : les deux dernières lignes de sortie avant `resultat=`
+ * (deploy:auto n'y écrit ni hôte, ni utilisateur, ni URL, ni chemin de clé), 300 caractères au plus.
+ */
+export function raisonDeploiement(sortie: string): string {
+  const lignes = sortie.split('\n').map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('resultat='));
+  return lignes.slice(-2).join(' / ').replace(/sk-ant-[A-Za-z0-9_-]+/g, '<jeton>').slice(0, 300);
+}
+
+/** Écrit au journal la raison d'une issue de déploiement qui n'est pas un succès. */
+function noterRefus(d: DependancesAuto, resultat: string, sortie: string): void {
+  if (resultat === 'publie' || resultat === 'deja_en_ligne') return;
+  d.journal(`auto : déploiement ${resultat} : ${raisonDeploiement(sortie) || 'aucune sortie'}`);
+}
+
 /** Applique un résultat de déploiement (ou un code d'arrêt équivalent) à l'état, alerte, et termine le passage. */
 async function appliquerSuite(p: Passage, resultat: string, sha: string): Promise<ResultatAuto> {
   const suite = SUITE_DEPLOIEMENT[resultat] ?? (SUITE_DEPLOIEMENT.deploiement_refuse as { code: CodeAuto; phase: PhaseAuto });
@@ -839,7 +854,10 @@ async function appliquerSuite(p: Passage, resultat: string, sha: string): Promis
 /** Lance deploy:auto deployer <sha> dans le worktree dédié et applique le résultat. */
 async function deployer(p: Passage, sha: string): Promise<ResultatAuto> {
   const r = p.d.executer(p.d.node, ['scripts/deploy-auto.ts', 'deployer', sha], { cwd: p.chemins.worktree, timeoutMs: 45 * MIN, env: envDeBase() });
-  return appliquerSuite(p, lireResultat(`${r.stdout}\n${r.stderr}`, r.status), sha);
+  const sortie = `${r.stdout}\n${r.stderr}`;
+  const resultat = lireResultat(sortie, r.status);
+  noterRefus(p.d, resultat, sortie);
+  return appliquerSuite(p, resultat, sha);
 }
 
 /** Reprise d'un commit poussé mais non déployé : aucun nouveau commit, aucune réécriture d'historique. */
@@ -979,7 +997,9 @@ async function mettreMainEnLigne(p: Passage): Promise<{ arret: ResultatAuto } | 
   }
   if (git(['rev-parse', 'HEAD'], chemins.worktree).stdout.trim() !== tete) return arreter('controle_rouge', tete);
   const r = d.executer(d.node, ['scripts/deploy-auto.ts', 'deployer', tete], { cwd: chemins.worktree, timeoutMs: 45 * MIN, env: envDeBase() });
-  const resultat = lireResultat(`${r.stdout}\n${r.stderr}`, r.status);
+  const sortie = `${r.stdout}\n${r.stderr}`;
+  const resultat = lireResultat(sortie, r.status);
+  noterRefus(d, resultat, sortie);
   if (resultat === 'publie') {
     p.etat.mainRefusee = null;
     await alerter(p, { code: 'main_en_ligne', empreinte: lireEtat(d.dossier).derniereEmpreinte, sha: tete, mode: 'publier' });

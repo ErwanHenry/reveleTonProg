@@ -11,7 +11,7 @@ import { CODES_SORTIE_AUTO, RESULTATS_DEPLOIEMENT_AUTO } from '../../scripts/lib
 import type { ResultatAuto as ResultatDeploiement } from '../../scripts/lib/deploiement/auto.ts';
 import { cheminsLocaux } from '../../scripts/lib/deploiement/config.ts';
 import { verifierRecu } from '../../scripts/lib/deploiement/gardes.ts';
-import { DELAI_CI_MS, DELAI_CI_REESSAI_MS, executerPassageAuto, lireResultat, SUITE_DEPLOIEMENT } from '../../scripts/lib/veille/auto.ts';
+import { DELAI_CI_MS, DELAI_CI_REESSAI_MS, executerPassageAuto, lireResultat, raisonDeploiement, SUITE_DEPLOIEMENT } from '../../scripts/lib/veille/auto.ts';
 import type { DependancesAuto, OptionsAuto } from '../../scripts/lib/veille/auto.ts';
 import { LIBELLES } from '../../scripts/lib/veille/alertes-auto.ts';
 import { CODES_ARRET, CODES_ISSUE } from '../../scripts/lib/veille/codes-auto.ts';
@@ -656,6 +656,13 @@ describe('désistement sans arrêt (décision d’Erwan du 2026-12-01)', () => {
 
 describe('contrat de la ligne resultat= de deploy:auto (CR-01)', () => {
   const SHA12 = '0123456789ab';
+  it('raisonDeploiement : deux dernières lignes avant resultat=, jeton masqué, 300 caractères au plus', () => {
+    assert.equal(raisonDeploiement('a\nreçu de ci:local : absent ; rien n\'est déployé\nresultat=deploiement_refuse\n'), "a / reçu de ci:local : absent ; rien n'est déployé");
+    assert.equal(raisonDeploiement('resultat=hors_ligne\n'), '');
+    assert.ok(!raisonDeploiement('clé sk-ant-abc123_XYZ\nresultat=x').includes('sk-ant'));
+    assert.equal(raisonDeploiement(`${'x'.repeat(500)}\nresultat=x`).length, 300);
+  });
+
   it('lireResultat lit le format réel, avec ou sans suffixe sha, et refuse le reste', () => {
     assert.equal(lireResultat(`resultat=publie sha=${SHA12}\n`, 0), 'publie');
     assert.equal(lireResultat('resultat=etat_lu\n', 0), 'deploiement_refuse', 'etat_lu n\'est pas une issue de déploiement');
