@@ -7,6 +7,7 @@ import type { CodeAuto } from './codes-auto.ts';
 import { ecrirePrive } from './etat.ts';
 import { ID_CANDIDAT } from './identite.ts';
 import { lireReserves, type ReserveAuto } from './reserves-auto.ts';
+import { TENTATIVES_MAX, lireReprises, type RepriseBrouillon } from './reprise-brouillons.ts';
 
 export interface EtatAuto {
   version: 1;
@@ -33,6 +34,11 @@ export interface EtatAuto {
    * effacé par `--reprendre` et par une mise en ligne réussie. Un ancien fichier sans ce champ le lit à null.
    */
   mainRefusee: string | null;
+  /**
+   * Quick 261208-gbf : compteurs de la reprise des brouillons de l'automate, clé (fiche, code, date). Remis à zéro par
+   * `--reprendre` ; un ancien fichier sans ce champ le lit `[]` ; lecture tolérante (lireReprises).
+   */
+  reprisesBrouillons: RepriseBrouillon[];
 }
 
 export const ETAT_AUTO_VIDE: EtatAuto = {
@@ -51,6 +57,8 @@ export const ETAT_AUTO_VIDE: EtatAuto = {
   rapport: null,
   reserves: [],
   mainRefusee: null,
+  // Tableau partagé par les copies `{ ...ETAT_AUTO_VIDE }` : jamais muté en place (les compteurs rendent une nouvelle liste).
+  reprisesBrouillons: [],
 };
 
 export const cheminEtatAuto = (dossier: string): string => path.join(dossier, 'etat-auto.json');
@@ -88,6 +96,7 @@ export function lireEtatAuto(dossier: string): EtatAuto {
     rapport: texte(j.rapport, 500),
     reserves: lireReserves(j.reserves),
     mainRefusee: sha40(j.mainRefusee),
+    reprisesBrouillons: lireReprises(j.reprisesBrouillons),
   };
 }
 
@@ -125,5 +134,6 @@ export function lignesEtatAuto(e: EtatAuto): string[] {
     `Commit en attente : ${e.sha === null ? 'aucun' : e.sha.slice(0, 12)}`,
     `Alertes en boîte d'envoi : ${e.boite.length}`,
     `Tête de main refusée par ci:local : ${e.mainRefusee === null ? 'aucune' : e.mainRefusee.slice(0, 12)}`,
+    `Brouillons de l'automate en reprise : ${e.reprisesBrouillons.length}, dont ${e.reprisesBrouillons.filter((r) => r.tentatives >= TENTATIVES_MAX).length} épuisé(s)`,
   ];
 }
