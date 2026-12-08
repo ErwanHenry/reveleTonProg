@@ -90,8 +90,11 @@ export interface MondeAuto {
   shaOrigine(): string;
   /** Ajoute un commit sur l'origine (via `depot`, remis ensuite sur son état d'avant) et renvoie son sha. */
   commitOrigine(fichier: string, contenu: string, message: string): string;
-  /** Comme commitOrigine, avec plusieurs fichiers (chemins relatifs) dans un seul commit. */
-  commitOrigineFichiers(fichiers: Record<string, string>, message: string): string;
+  /**
+   * Comme commitOrigine, avec plusieurs fichiers (chemins relatifs) dans un seul commit. `auteur` (quick 261208-gbf) :
+   * identité du commit, sinon celle du monde.
+   */
+  commitOrigineFichiers(fichiers: Record<string, string>, message: string, auteur?: { nom: string; email: string }): string;
   /** Empreinte (sha256) du jeu amont gardé par la veille, et chemin de ses octets. */
   empreinte: string;
   amont: string;
@@ -338,7 +341,7 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
   const nodeModules = realpathSync(path.join(REPO_ROOT, 'node_modules'));
   const shaOrigine = (): string => sh(origine, ['rev-parse', 'refs/heads/main']);
   // Un commit sur l'origine via `depot`, puis `depot` revient à son état d'avant (deux appels ne s'enchaînent pas).
-  const commitFichiers = (fichiers: Record<string, string>, message: string): string => {
+  const commitFichiers = (fichiers: Record<string, string>, message: string, auteur?: { nom: string; email: string }): string => {
     const avant = sh(depot, ['rev-parse', 'HEAD']);
     for (const [fichier, contenu] of Object.entries(fichiers)) {
       const cible = path.join(depot, fichier);
@@ -346,7 +349,7 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
       writeFileSync(cible, contenu);
       sh(depot, ['add', '--', fichier]);
     }
-    sh(depot, ['commit', '-q', '-m', message]);
+    sh(depot, [...(auteur !== undefined ? ['-c', `user.name=${auteur.nom}`, '-c', `user.email=${auteur.email}`] : []), 'commit', '-q', '-m', message]);
     sh(depot, ['push', '-q', 'origin', 'main']);
     const nouveau = sh(depot, ['rev-parse', 'HEAD']);
     sh(depot, ['reset', '-q', '--hard', avant]);
@@ -469,7 +472,7 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
     telegramEnvoyes: () => telegram,
     shaOrigine,
     commitOrigine: (fichier, contenu, message) => commitFichiers({ [fichier]: contenu }, message),
-    commitOrigineFichiers: (fichiers, message) => commitFichiers(fichiers, message),
+    commitOrigineFichiers: (fichiers, message, auteur) => commitFichiers(fichiers, message, auteur),
     empreinte,
     amont,
     jeuDeBase,

@@ -20,7 +20,9 @@
 //     fiches renvoyés ne contiennent que des identifiants de fiche et des nombres ;
 //   - décision d'Erwan du 2026-12-03 (quick 261203-ch6, « Let the automation deploy ») : en mode publication, la tête
 //     de main qui n'est pas en ligne est vérifiée par ci:local puis mise en ligne par l'automate avant le jeu
-//     (mettreMainEnLigne) ; une version en ligne qu'on ne sait pas situer reste un arrêt `main_non_deploye`.
+//     (mettreMainEnLigne) ; une version en ligne qu'on ne sait pas situer reste un arrêt `main_non_deploye` ;
+//   - demande d'Erwan du 2026-12-08 (quick 261208-gbf) : quand le jeu n'a rien à faire, les statuts laissés en brouillon
+//     par l'automate (marqueur git blame, reprise-brouillons.ts) sont revus par les deux mêmes agents (reprendreBrouillons).
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -32,7 +34,7 @@ import { lireCheminsHorsSite, siteTouche, verifierRecu } from '../deploiement/ga
 import { dernierCommitEnLigne } from '../deploiement/journal.ts';
 import { lireCorrespondances } from '../datagouv.ts';
 import { envDeBase, type Lancement, type Lanceur, type Resultat } from '../processus.ts';
-import { enCode } from '../rapport-import.ts';
+import { enCode, urlAmont } from '../rapport-import.ts';
 import type { EntreeRapport, MotifADecider } from '../rapport-import.ts';
 import { classerMotifAvecDeuxAgents, lireConfigAgent, verifierAvecDeuxAgents, LIBELLES_CODE } from './agent-claude.ts';
 import type { CodeStatut, ConfigAgent, QuestionAgent, ResultatDouble, ResultatMotif } from './agent-claude.ts';
@@ -44,13 +46,26 @@ import type { CodeArret, CodeAuto } from './codes-auto.ts';
 import { ajouterBoite, envoyerAlerteAuto, texteAlerteAuto, viderBoite } from './alertes-auto.ts';
 import { ecrireEtatAuto, ecrireReportsVerrou, lireEtatAuto, lireReportsVerrou } from './etat-auto.ts';
 import type { EtatAuto } from './etat-auto.ts';
-import { ligneAmont } from './decider.ts';
+import { RefusDecider, ligneAmont } from './decider.ts';
 import { dossierVerrou, ecrirePrive, lireEtat } from './etat.ts';
 import { ID_CANDIDAT, idsPris, ligneCorrespondance } from './identite.ts';
 import type { LigneCorrespondanceAuto } from './identite.ts';
 import { CasesNonVerifiees, ecartsCouverture, ecrireCasesManquantes, ecrireCorrespondances, ecrireMotifs, mesuresPubliees, perimetreProduction, relireParAgent, synchroniserCouverture } from './ecriture-auto.ts';
 import { cheminsAuto, modeAuto } from './mode-auto.ts';
-import { verifierPerimetre } from './perimetre-ecriture.ts';
+import { verifierPerimetre, verifierPerimetreReprise } from './perimetre-ecriture.ts';
+import {
+  IDENTITE_AUTOMATE,
+  SUJET_IMPORT_AUTO,
+  SUJET_REPRISE,
+  TENTATIVES_MAX,
+  aTenter,
+  elaguer,
+  epuiser,
+  noterRefus as noterRefusReprise,
+  recenserBrouillonsAuto,
+  type BrouillonAuto,
+  type GitLecture,
+} from './reprise-brouillons.ts';
 import { miseAJourMecanique } from './preparer.ts';
 import { lireConfigPush, preparerPush, pousserAvanceRapide } from './pousser.ts';
 import type { ExecuterEnv } from './pousser.ts';
@@ -643,8 +658,9 @@ async function executerPassage(
     const raisons = perimetre.ok ? [] : perimetre.raisons.map((r) => `${r.raison} : ${r.fichier}`);
     throw new Arret('perimetre_ecriture', [...raisons, ...hors.map((l) => `hors périmètre : ${l.slice(3)}`)].join(' ; '));
   }
-  const message = `import(statuts): mise à jour autonome, jeu data.gouv du ${entree.instantane.miseAJour} (${empreinte.slice(0, 12)})`;
-  const commit = gitWt(['-c', 'user.name=automate reveleTonProg', '-c', 'user.email=automate@exemple.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', message, '-m', j.comptes]);
+  // Message et identité construits depuis les constantes du marqueur de reprise (quick 261208-gbf) : mêmes valeurs.
+  const message = `${SUJET_IMPORT_AUTO}, jeu data.gouv du ${entree.instantane.miseAJour} (${empreinte.slice(0, 12)})`;
+  const commit = gitWt(['-c', `user.name=${IDENTITE_AUTOMATE.nom}`, '-c', `user.email=${IDENTITE_AUTOMATE.email}`, '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', message, '-m', j.comptes]);
   if (commit.status !== 0) throw new Arret('controle_rouge', 'git commit impossible');
   const sha = gitWt(['rev-parse', 'HEAD']).stdout.trim();
   j.aNettoyer = false;
@@ -737,7 +753,9 @@ export const SUITE_DEPLOIEMENT: Record<string, { code: CodeAuto; phase: PhaseAut
 };
 
 /** Issues qui sont annoncées à chaque fois (une publication n'est jamais « déjà dite »). */
-const TOUJOURS_ANNONCEES: readonly CodeAuto[] = ['publie', 'deja_en_ligne', 'main_en_ligne'];
+// `reprise_epuisee` (quick 261208-gbf) : deux statuts épuisés sous la même empreinte sont deux alertes ; l'unicité vient
+// du compteur de la reprise (une seule alerte par statut, au troisième refus).
+const TOUJOURS_ANNONCEES: readonly CodeAuto[] = ['publie', 'deja_en_ligne', 'main_en_ligne', 'reprise_epuisee'];
 const SHA40 = /^[0-9a-f]{40}$/;
 const REPORTS_VERROU_ALERTE = 3;
 
@@ -1022,6 +1040,281 @@ async function mettreMainEnLigne(p: Passage): Promise<{ arret: ResultatAuto } | 
   return arreter(suite.code, tete);
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Quick 261208-gbf : reprise des brouillons de l'automate (demande d'Erwan du 2026-12-08). Choix M-1 à M-10 du plan,
+// dits au RUNBOOK (« Reprise des brouillons »). Seulement quand le jeu n'a rien à faire, après mettreMainEnLigne.
+// ---------------------------------------------------------------------------------------------------------------
+
+const heureParis = (t: Date): string =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(t).replace(/:/g, '');
+
+/**
+ * Pré-examen sans coût (M-7) : recensement sur le worktree dédié tel quel, sans `Arret` ; toute erreur (délai, git,
+ * lecture) vaut « aucun candidat ». Rend les statuts à tenter ce passage selon les compteurs.
+ */
+function preExaminer(p: Passage): BrouillonAuto[] {
+  const { d, chemins } = p;
+  if (!existsSync(path.join(chemins.worktree, '.git'))) return [];
+  let panne = false;
+  const git: GitLecture = (args) => {
+    const r = d.executer('git', args, { cwd: chemins.worktree, timeoutMs: delaisDe(d).gitMs });
+    if (r.delaiDepasse === true) panne = true;
+    return { status: r.status, stdout: r.stdout };
+  };
+  try {
+    const rec = recenserBrouillonsAuto(chemins.worktree, git);
+    return panne ? [] : aTenter(rec.brouillons, p.etat.reprisesBrouillons);
+  } catch {
+    return [];
+  }
+}
+
+/** Mode à blanc (M-8) : journal seulement ; aucun agent, aucun compteur, aucune écriture, jamais d'arrêt. */
+function preExaminerABlanc(p: Passage): void {
+  const candidats = preExaminer(p);
+  if (candidats.length === 0) return;
+  p.d.journal(`auto : à blanc : ${candidats.length} brouillon(s) de l'automate seraient revus par les agents (${candidats.map((b) => b.fiche).join(', ')})`);
+}
+
+type IssueReprise =
+  | { code: 'rien'; rapport: string | null; reserves: ReserveAuto[]; fiches: string[] }
+  | { code: 'pret'; sha: string; comptes: string; fiches: string[]; rapport: string; reserves: ReserveAuto[] }
+  | { code: CodeArret; fiches: string[]; rapport: string | null };
+
+/**
+ * Reprise des brouillons de l'automate en mode publication (M-2, M-3, M-7, M-9, M-10). Au plus 3 statuts par passage,
+ * une tentative chacun ; les mêmes deux agents, la même question qu'à l'étape (7) ; écriture par relireParAgent, garde
+ * de périmètre étroite (verifierPerimetreReprise), un commit de l'automate, ci:local sur ce commit. La publication
+ * (publierCommit) est faite par l'appelant. Journal, état et alerte : identifiants de fiche et nombres seulement.
+ */
+async function reprendreBrouillons(p: Passage): Promise<IssueReprise> {
+  const { d, chemins } = p;
+  const wt = chemins.worktree;
+  const delais = delaisDe(d);
+  const env = envDeBase();
+  if (preExaminer(p).length === 0) return { code: 'rien', rapport: null, reserves: [], fiches: [] };
+
+  const j: Journal = { lignes: [], verdicts: [], coutUsd: 0, comptes: null, fiches: [], aNettoyer: false, reserves: [] };
+  const note = (l: string): void => {
+    j.lignes.push(l);
+    d.journal(`auto : ${l}`);
+  };
+  const empreinteRapport = p.etat.empreinteTraitee ?? '';
+  const ecrireRapport = (code: string, erreur: string | null): string => {
+    const t = d.maintenant();
+    const f = path.join(chemins.rapports, `${dateParis(t)}-reprise-${heureParis(t)}.md`);
+    ecrirePrive(f, rapportMarkdown(d, j, code, 'publier', empreinteRapport, erreur));
+    return f;
+  };
+  const gitWt = (args: string[]): { status: number | null; stdout: string; stderr: string } => executerControle(d, `git ${args[0] ?? ''}`, 'git', args, { cwd: wt, timeoutMs: delais.gitMs });
+  const nettoyer = (): void => {
+    d.executer('git', ['reset', '--hard', '--quiet', 'origin/main'], { cwd: wt, timeoutMs: 120_000 });
+    d.executer('git', ['clean', '-fdq'], { cwd: wt, timeoutMs: 120_000 });
+  };
+  let agentAppele = false;
+  const confirmes: BrouillonAuto[] = [];
+  let refuses = 0;
+  const rien = (): IssueReprise => {
+    if (j.aNettoyer) nettoyer();
+    let rapport: string | null = null;
+    if (agentAppele) {
+      try {
+        rapport = ecrireRapport('rien', null);
+      } catch {
+        rapport = null;
+      }
+    }
+    return { code: 'rien', rapport, reserves: j.reserves, fiches: [...new Set(j.fiches)] };
+  };
+
+  try {
+    // Garde de version en ligne identique à l'étape (3) du jeu.
+    const tete = worktreeSurMain(d, chemins, note);
+    j.aNettoyer = true;
+    const situation = await situerEnLigne(d, 'publier', wt, tete);
+    if (situation.etat === 'inconnu') throw new Arret('main_non_deploye', situation.raison);
+    if (situation.etat === 'en_retard') throw new Arret('main_a_avance', `${situation.raison} : main a avancé depuis sa vérification par ce passage`);
+
+    // Recensement de référence : un délai dépassé est un arrêt transitoire ; élagage des compteurs (M-3).
+    let delaiGit = false;
+    const git: GitLecture = (args) => {
+      const r = d.executer('git', args, { cwd: wt, timeoutMs: delais.gitMs });
+      if (r.delaiDepasse === true) delaiGit = true;
+      return { status: r.status, stdout: r.stdout };
+    };
+    const rec = recenserBrouillonsAuto(wt, git);
+    if (delaiGit) throw new Arret('controle_inacheve', 'recensement des brouillons : délai git dépassé');
+    p.etat.reprisesBrouillons = elaguer(p.etat.reprisesBrouillons, rec.brouillons);
+    const aFaire = aTenter(rec.brouillons, p.etat.reprisesBrouillons);
+    note(`reprise des brouillons : ${rec.brouillons.length} brouillon(s) de l'automate, ${aFaire.length} à revoir ce passage`);
+    if (aFaire.length === 0) return rien();
+
+    // M-2 : octets amont de la veille, empreinte revérifiée ; indisponibles : aucune tentative.
+    const etatVeille = lireEtat(d.dossier);
+    let octets: Buffer | null = null;
+    if (etatVeille.dernierAmont !== null && etatVeille.derniereEmpreinte !== null && existsSync(etatVeille.dernierAmont)) {
+      const o = readFileSync(etatVeille.dernierAmont);
+      if (sha256(o) === etatVeille.derniereEmpreinte) octets = o;
+    }
+    if (octets === null) {
+      note('reprise des brouillons : octets amont indisponibles ou empreinte différente, aucune tentative');
+      return rien();
+    }
+    let cfg: ConfigAgent;
+    try {
+      cfg = lireConfigAgent(d.home, d.dossier);
+    } catch {
+      throw new Arret('config_absente', "configuration de l'agent absente ou refusée");
+    }
+
+    for (const b of aFaire) {
+      let ligne: ReturnType<typeof ligneAmont>;
+      try {
+        ligne = ligneAmont(octets, b.idAmont);
+      } catch (e) {
+        if (!(e instanceof RefusDecider)) throw e;
+        note(`reprise ${b.fiche} : absente du jeu, non comptée`);
+        continue;
+      }
+      // Même dérivation que l'import (mapRow, sourceDe) : url de la source, date de la source, code sans motif.
+      const src = (ligne as { source?: { url?: unknown; date?: unknown } }).source;
+      const memeJeu = codeSansMotif(String(ligne.statut)) === b.code && urlAmont(src?.url) === urlAmont(b.url) && String(src?.date) === b.dateSource;
+      if (!memeJeu) {
+        note(`reprise ${b.fiche} : jeu différent, laissée à l'import, non comptée`);
+        continue;
+      }
+      const t = await d.recupererTexte(b.url);
+      if (!t.ok) {
+        note(`reprise ${b.fiche} : source inaccessible, non comptée`);
+        continue;
+      }
+      const q: QuestionAgent = { genre: 'statut', personne: ligne.nom, code: b.code, date: b.date, nomFamille: b.nomFamille };
+      const res = await verifierAvecDeuxAgents({ cfg, question: q, texte: t.texte, lancer: d.lancer });
+      agentAppele = true;
+      j.coutUsd += res.coutUsd;
+      j.verdicts.push(resumeVerdict(ligne.nom, `statut ${b.code} au ${b.date} (reprise)`, res));
+      if (res.ok) {
+        confirmes.push(b);
+        continue;
+      }
+      refuses += 1;
+      const n = noterRefusReprise(p.etat.reprisesBrouillons, b);
+      p.etat.reprisesBrouillons = n.liste;
+      note(`reprise ${b.fiche} refusée (${res.raison}), tentative ${n.tentatives}/${TENTATIVES_MAX}`);
+      if (n.tentatives >= TENTATIVES_MAX) {
+        j.reserves.push({ genre: 'statut_non_relu', fiche: b.fiche, raison: RAISON_NON_RELU.repriseEpuisee });
+        j.fiches.push(b.fiche);
+      }
+    }
+    j.comptes = `reprise des brouillons : ${confirmes.length} confirmé(s), ${refuses} refusé(s)`;
+    if (confirmes.length === 0) return rien();
+    j.fiches.push(...confirmes.map((b) => b.fiche));
+    j.fiches = [...new Set(j.fiches)];
+
+    // M-9 : écriture par relireParAgent, sortie des thèmes (ADR-066), validation, garde étroite, commit, ci:local.
+    const aujourdhui = dateParis(d.maintenant());
+    const perimetreAvant = perimetreProduction(wt);
+    const relecture = relireParAgent(wt, { cases: [], statuts: confirmes.map((b) => ({ candidat: b.fiche, code: b.code })) }, aujourdhui, d.maintenant);
+    if (!relecture.ok) throw new Arret('controle_rouge', `relecture refusée pour ${relecture.refus} : ${relecture.messages.slice(-1)[0] ?? ''}`, confirmes.map((b) => b.fiche));
+    note(`${relecture.relus} statut(s) relu(s) par l'agent`);
+    const perimetreApres = perimetreProduction(wt);
+    for (const id of [...perimetreAvant].filter((x) => !perimetreApres.has(x)).sort()) {
+      const nb = mesuresPubliees(wt, id);
+      if (nb === 0 || !ID_CANDIDAT.test(id)) continue;
+      j.reserves.push({ genre: 'mesures_retirees', fiche: id, nombre: Math.min(nb, NOMBRE_MESURES_MAX) });
+      j.fiches.push(id);
+      note(`sortie des thèmes : ${nb} mesure(s) publiée(s) ne sont plus affichées dans les thèmes`);
+    }
+    j.fiches = [...new Set(j.fiches)];
+    if (executerControle(d, 'validation de production', d.node, ['scripts/validate.ts', '--root', wt, '--mode', 'production'], { cwd: wt, timeoutMs: delais.validationMs, env }).status !== 0) {
+      throw new Arret('controle_rouge', 'validation de production en échec', j.fiches);
+    }
+    d.apresEcriture?.(wt);
+    if (gitWt(['add', '--all', '--', 'src/content/candidats', 'relecture']).status !== 0) throw new Arret('controle_rouge', 'git add impossible', j.fiches);
+    const perimetre = verifierPerimetreReprise(wt, (c, a, o) => executerControle(d, 'garde de périmètre', c, a, o ?? {}), confirmes.map((b) => b.fiche));
+    const hors = gitWt(['status', '--porcelain', '--untracked-files=all']).stdout.split('\n').filter((l) => l !== '' && !/^[AMDR] /.test(l));
+    if (!perimetre.ok || hors.length > 0) {
+      const raisons = perimetre.ok ? [] : perimetre.raisons.map((r) => `${r.raison} : ${r.fichier}`);
+      throw new Arret('perimetre_ecriture', [...raisons, ...hors.map((l) => `hors périmètre : ${l.slice(3)}`)].join(' ; '), j.fiches);
+    }
+    const commit = gitWt(['-c', `user.name=${IDENTITE_AUTOMATE.nom}`, '-c', `user.email=${IDENTITE_AUTOMATE.email}`, '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', SUJET_REPRISE, '-m', j.comptes]);
+    if (commit.status !== 0) throw new Arret('controle_rouge', 'git commit impossible', j.fiches);
+    const sha = gitWt(['rev-parse', 'HEAD']).stdout.trim();
+    j.aNettoyer = false;
+    note(`commit local ${sha.slice(0, 12)} (reprise des brouillons)`);
+    await ciLocalSurCommit(d, chemins, sha, note, j.fiches);
+    let rapport = '';
+    try {
+      rapport = ecrireRapport('pret', null);
+    } catch {
+      rapport = '';
+    }
+    return { code: 'pret', sha, comptes: j.comptes, fiches: j.fiches, rapport, reserves: j.reserves };
+  } catch (e) {
+    const code: CodeArret = e instanceof Arret ? e.code : 'controle_rouge';
+    const message = e instanceof Error ? e.message : String(e);
+    if (j.aNettoyer) nettoyer();
+    // Statut confirmé puis arrêt définitif : épuisé (plus de relance avant --reprendre). Transitoire : nouvel essai.
+    if (!CODES_TRANSITOIRES.includes(code)) for (const b of confirmes) p.etat.reprisesBrouillons = epuiser(p.etat.reprisesBrouillons, b);
+    const fiches = [...new Set([...j.fiches, ...(e instanceof Arret ? e.fiches : [])])].filter((f) => ID_CANDIDAT.test(f));
+    j.fiches = fiches;
+    d.journal(`auto : reprise des brouillons : arrêt ${code}`);
+    let rapport: string | null = null;
+    try {
+      rapport = ecrireRapport(code, message);
+    } catch {
+      rapport = null;
+    }
+    return { code, fiches, rapport };
+  }
+}
+
+/**
+ * Étape (9), publication d'un commit testé par ci:local : gel rejoué, moyen de poussée, intention `poussee_en_cours`,
+ * avance rapide, `pousse_non_deploye`, déploiement. Partagée par le jeu et par la reprise des brouillons (quick
+ * 261208-gbf), qui passe l'empreinte déjà traitée (le jeu traité ne change pas).
+ */
+async function publierCommit(
+  p: Passage,
+  prep: { sha: string; comptes: string | null; fiches: string[]; rapport: string | null; empreinte: string | null; reserves: ReserveAuto[] },
+): Promise<ResultatAuto> {
+  const { d, chemins } = p;
+  const base = { empreinte: prep.empreinte, comptes: prep.comptes, sha: prep.sha, rapport: prep.rapport, fiches: prep.fiches, reserves: prep.reserves };
+  const gelTardif = evaluerGelAuto(d.maintenant());
+  if (gelTardif.gele) {
+    await alerter(p, { ...base, code: 'gel' });
+    return termine(p, 'gel', 3, prep.sha, prep.rapport);
+  }
+  let moyen: ReturnType<typeof preparerPush>;
+  try {
+    moyen = d.push?.() ?? preparerPush(lireConfigPush(d.home));
+  } catch {
+    await alerter(p, { ...base, code: 'config_absente' });
+    return termine(p, 'config_absente', 3, prep.sha, prep.rapport);
+  }
+  // Intention écrite AVANT la poussée (WR-09) : un arrêt brutal entre la poussée et l'écriture de
+  // `pousse_non_deploye` laisse une trace que le passage suivant résout contre origin/main.
+  p.etat.phase = 'poussee_en_cours';
+  p.etat.sha = prep.sha;
+  p.etat.empreinteEnCours = prep.empreinte;
+  p.etat.fiches = prep.fiches;
+  p.etat.comptes = prep.comptes;
+  p.etat.rapport = prep.rapport;
+  p.etat.reserves = prep.reserves;
+  sauver(p, p.etat.dernierCode ?? 'rien_a_faire');
+  const issue = pousserAvanceRapide({ worktree: chemins.worktree, sha: prep.sha, destination: moyen.destination, env: moyen.env, configGit: moyen.configGit, executer: d.executer });
+  if (issue !== 'pousse') {
+    // Refus certain (main a avancé) : intention nettoyée. Échec ambigu (réseau, autre erreur) : la poussée a pu
+    // aboutir côté distant, l'intention reste et le passage suivant la résout.
+    if (issue === 'main_a_avance') nettoyerIntention(p);
+    await alerter(p, { ...base, code: issue });
+    return termine(p, issue, 3, prep.sha, prep.rapport);
+  }
+  p.etat.phase = 'pousse_non_deploye';
+  sauver(p, p.etat.dernierCode ?? 'rien_a_faire');
+  return await deployer(p, prep.sha);
+}
+
 export async function executerPassageAuto(d: DependancesAuto, o: OptionsAuto = {}): Promise<ResultatAuto> {
   const gel = evaluerGelAuto(d.maintenant());
   const calcul = modeAuto({ home: d.home, dossier: d.dossier, gel });
@@ -1087,6 +1380,8 @@ export async function executerPassageAuto(d: DependancesAuto, o: OptionsAuto = {
       p.etat.empreinteTraitee = null;
       p.etat.derniereAlerte = null;
       p.etat.mainRefusee = null;
+      // Quick 261208-gbf (M-4) : chaque brouillon encore marqué de l'automate a droit à trois nouvelles tentatives.
+      p.etat.reprisesBrouillons = [];
     }
     // (5) Reprise d'un commit poussé mais non déployé, ou état retenu.
     if (p.etat.phase === 'pousse_non_deploye') return await reprendreDeploiement(p, gel);
@@ -1104,16 +1399,33 @@ export async function executerPassageAuto(d: DependancesAuto, o: OptionsAuto = {
       if ('arret' in mise) return mise.arret;
       mainDeployee = mise.deployee;
     }
-    const sansJeu = (): ResultatAuto => termine(p, mainDeployee !== null ? 'main_en_ligne' : 'rien_a_faire', 0, mainDeployee, null);
+    // Jeu sans rien à faire (quick 261208-gbf, M-6) : en mode publication, reprise des brouillons de l'automate, après
+    // la mise en ligne de main, au plus un commit par passage ; à blanc, recensement au journal seulement (M-8).
+    const sansJeu = async (): Promise<ResultatAuto> => {
+      const codeBase: CodeAuto = mainDeployee !== null ? 'main_en_ligne' : 'rien_a_faire';
+      if (mode !== 'publier') {
+        preExaminerABlanc(p);
+        return termine(p, codeBase, 0, mainDeployee, null);
+      }
+      const r = await reprendreBrouillons(p);
+      if (r.code === 'rien') {
+        if (r.reserves.length === 0) return termine(p, codeBase, 0, mainDeployee, r.rapport);
+        await alerter(p, { code: 'reprise_epuisee', empreinte: empreinteVeille(), fiches: r.fiches, reserves: r.reserves, rapport: r.rapport, mode: 'publier' });
+        return termine(p, 'reprise_epuisee', 0, mainDeployee, r.rapport);
+      }
+      if (r.code === 'pret') return await publierCommit(p, { sha: r.sha, comptes: r.comptes, fiches: r.fiches, rapport: r.rapport, empreinte: p.etat.empreinteTraitee, reserves: r.reserves });
+      await alerter(p, { code: r.code, empreinte: empreinteVeille(), fiches: r.fiches, rapport: r.rapport, mode: 'publier' });
+      return termine(p, r.code, 3, null, r.rapport);
+    };
     // (6) Rien de nouveau depuis la veille, ou jeu déjà traité.
     const empreinte = empreinteVeille();
-    if (empreinte === null || empreinte === p.etat.empreinteTraitee) return sansJeu();
+    if (empreinte === null || empreinte === p.etat.empreinteTraitee) return await sansJeu();
 
     // (7) Préparation jusqu'au commit testé.
     const prep = await preparerPassage(d, { mode });
     if (prep.code === 'rien_a_faire') {
       p.etat.empreinteTraitee = prep.empreinte || empreinte;
-      return sansJeu();
+      return await sansJeu();
     }
     if (prep.code !== 'pret') {
       await alerter(p, { code: prep.code, empreinte: prep.empreinte, comptes: prep.comptes, rapport: prep.rapport, fiches: prep.fiches });
@@ -1129,40 +1441,8 @@ export async function executerPassageAuto(d: DependancesAuto, o: OptionsAuto = {
       if (!parGel) p.etat.empreinteTraitee = prep.empreinte;
       return termine(p, code, parGel ? 3 : 0, prep.sha, prep.rapport);
     }
-    // (9) Publication : gel rejoué, moyen de poussée, avance rapide, état avant déploiement.
-    const gelTardif = evaluerGelAuto(d.maintenant());
-    if (gelTardif.gele) {
-      await alerter(p, { ...base, code: 'gel' });
-      return termine(p, 'gel', 3, prep.sha, prep.rapport);
-    }
-    let moyen: ReturnType<typeof preparerPush>;
-    try {
-      moyen = d.push?.() ?? preparerPush(lireConfigPush(d.home));
-    } catch {
-      await alerter(p, { ...base, code: 'config_absente' });
-      return termine(p, 'config_absente', 3, prep.sha, prep.rapport);
-    }
-    // Intention écrite AVANT la poussée (WR-09) : un arrêt brutal entre la poussée et l'écriture de
-    // `pousse_non_deploye` laisse une trace que le passage suivant résout contre origin/main.
-    p.etat.phase = 'poussee_en_cours';
-    p.etat.sha = prep.sha;
-    p.etat.empreinteEnCours = prep.empreinte;
-    p.etat.fiches = prep.fiches;
-    p.etat.comptes = prep.comptes;
-    p.etat.rapport = prep.rapport;
-    p.etat.reserves = prep.reserves;
-    sauver(p, p.etat.dernierCode ?? 'rien_a_faire');
-    const issue = pousserAvanceRapide({ worktree: chemins.worktree, sha: prep.sha, destination: moyen.destination, env: moyen.env, configGit: moyen.configGit, executer: d.executer });
-    if (issue !== 'pousse') {
-      // Refus certain (main a avancé) : intention nettoyée. Échec ambigu (réseau, autre erreur) : la poussée a pu
-      // aboutir côté distant, l'intention reste et le passage suivant la résout.
-      if (issue === 'main_a_avance') nettoyerIntention(p);
-      await alerter(p, { ...base, code: issue });
-      return termine(p, issue, 3, prep.sha, prep.rapport);
-    }
-    p.etat.phase = 'pousse_non_deploye';
-    sauver(p, p.etat.dernierCode ?? 'rien_a_faire');
-    return await deployer(p, prep.sha);
+    // (9) Publication (publierCommit, partagée avec la reprise des brouillons).
+    return await publierCommit(p, prep);
   } catch (e) {
     d.journal(`auto : exception inattendue (${e instanceof Error ? e.name : 'inconnue'})`);
     try {

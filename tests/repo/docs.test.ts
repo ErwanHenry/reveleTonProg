@@ -17,6 +17,7 @@ import { HEURES, LABEL } from '../../scripts/lib/veille/launchd.ts';
 import { MOTIFS_RENONCEMENT } from '../../scripts/lib/rapport-import.ts';
 import { CODES_ARRET, CODES_ISSUE } from '../../scripts/lib/veille/codes-auto.ts';
 import { DELAI_CI_MS, DELAI_CI_REESSAI_MS } from '../../scripts/lib/veille/auto.ts';
+import { REPRISES_MAX_PAR_PASSAGE, TENTATIVES_MAX } from '../../scripts/lib/veille/reprise-brouillons.ts';
 import { MESSAGE_EN_COURS, MESSAGE_ETRANGER } from '../../scripts/lib/ports-e2e.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1197,6 +1198,7 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     "Interrupteur d'arrêt",
     'Retirer la clé automatique',
     'Pannes',
+    'Reprise des brouillons',
     'Questions à confirmer par Erwan',
     'Règle pour les agents',
   ];
@@ -1242,6 +1244,17 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     const p = sous('Pannes');
     for (const x of ['main_non_deploye', 'CHEMINS_HORS_SITE', 'scripts/lib/veille/']) assert.ok(p.includes(x), `« ${x} » absent de « Pannes »`);
     assert.ok(!section.includes('la garde `main_non_deploye` bloque l\'automate'), 'ancienne phrase sur main_non_deploye encore présente');
+  });
+
+  it('reprise des brouillons (quick 261208-gbf) : marqueur, compteurs, --reprendre, alerte unique, conformes au code', () => {
+    const s = sous('Reprise des brouillons');
+    for (const x of ['2026-12-08', 'reprise_epuisee', '--reprendre', 'git blame', 'automate@exemple.invalid', '3 tentatives', 'à blanc', 'npm run relecture -- marquer statut']) {
+      assert.ok(s.includes(x), `« ${x} » absent de « Reprise des brouillons »`);
+    }
+    assert.equal(TENTATIVES_MAX, 3);
+    assert.equal(REPRISES_MAX_PAR_PASSAGE, 3);
+    assert.ok(sous('Pannes').includes('Reprise des brouillons'), 'renvoi depuis « Pannes »');
+    assert.ok(section.includes('`réserve : statut non relu <fiche> (reprise_epuisee)`'), 'ligne de réserve absente du tableau');
   });
 
   it('chaque code de l’automate figure entre backquotes dans « Codes et alertes »', () => {

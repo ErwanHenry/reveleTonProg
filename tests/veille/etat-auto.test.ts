@@ -81,6 +81,19 @@ describe('état de l\'automate', () => {
     assert.ok(lignesEtatAuto({ ...ETAT_AUTO_VIDE, mainRefusee: 'd'.repeat(40) }).includes('Tête de main refusée par ci:local : dddddddddddd'));
     assert.ok(lignesEtatAuto(ETAT_AUTO_VIDE).includes('Tête de main refusée par ci:local : aucune'));
   });
+  it('reprise des brouillons (quick 261208-gbf) : ancien fichier lu [], aller-retour, ligne d’affichage', () => {
+    const d = tmp();
+    assert.deepEqual(ETAT_AUTO_VIDE.reprisesBrouillons, []);
+    writeFileSync(cheminEtatAuto(d), JSON.stringify({ version: 1, phase: 'repos' }));
+    assert.deepEqual(lireEtatAuto(d).reprisesBrouillons, []);
+    const reprises = [
+      { fiche: 'essai-fictif', code: 'declare' as const, date: '2026-11-25', tentatives: 1 },
+      { fiche: 'essai-autre', code: 'primaire' as const, date: '2026-11-20', tentatives: 3 },
+    ];
+    ecrireEtatAuto(d, { ...ETAT_AUTO_VIDE, reprisesBrouillons: reprises });
+    assert.deepEqual(lireEtatAuto(d).reprisesBrouillons, reprises);
+    assert.ok(lignesEtatAuto({ ...ETAT_AUTO_VIDE, reprisesBrouillons: reprises }).includes("Brouillons de l'automate en reprise : 2, dont 1 épuisé(s)"));
+  });
   it('lignes sans secret ni chemin de configuration', () => {
     const t = lignesEtatAuto({ ...ETAT_AUTO_VIDE, sha: 'c'.repeat(40), boite: ['a', 'b'] }).join('\n');
     assert.match(t, /cccccccccccc/);
