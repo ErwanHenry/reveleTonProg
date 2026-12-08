@@ -118,6 +118,7 @@ None yet.
 | 261205-w3k | Délais de ci:local élargis pour un Mac lent : étapes test et e2e 75 min, ci:local 105 puis 120 min, pire passage 4 h 55 (main) et 10 h 10 (avec le jeu) | 2026-12-05 | à fusionner | [261205-w3k-delais-ci-local-mac-lent](./quick/261205-w3k-delais-ci-local-mac-lent/) |
 | 261208-c4k | Les agents citent une phrase continue, sans [...] (déclaration de Chevé restée en brouillon par citation_introuvable) | 2026-12-08 | à fusionner | [261208-c4k-citation-continue-sans-ellipse](./quick/261208-c4k-citation-continue-sans-ellipse/) |
 | 261208-r7t | Le journal de la veille dit la raison d'un refus de déploiement (deux dernières lignes de deploy:auto avant resultat=) | 2026-12-08 | à fusionner | [261208-r7t-journal-raison-refus-deploiement](./quick/261208-r7t-journal-raison-refus-deploiement/) |
+| 261208-w9d | La build de déploiement accepte une racine qui est un worktree lié (cause des deploiement_refuse de l'automate le 2026-12-08) | 2026-12-08 | à fusionner | [261208-w9d-build-deploiement-worktree-lie](./quick/261208-w9d-build-deploiement-worktree-lie/) |
 
 ## Deferred Items
 

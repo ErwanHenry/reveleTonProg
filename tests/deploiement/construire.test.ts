@@ -525,6 +525,21 @@ describe('bac à sable (vrai sandbox-exec)', { skip: sonde.ok ? false : sonde.ra
     sansWorktree(b);
   });
 
+  it("racine = worktree lié du dépôt (cas de l'automate) : la build réussit, aucun worktree temporaire ne reste", async () => {
+    const b = banc();
+    const lie = path.join(temp('rtp-lie-'), 'auto');
+    git(b.racine, 'worktree', 'add', '--quiet', '--detach', lie, b.sha);
+    const r = await construire(b, { racine: lie });
+    try {
+      assert.equal(r.sha, b.sha);
+    } finally {
+      await r.nettoyer();
+    }
+    // Reste le dépôt principal et le worktree lié de ce test : le worktree temporaire de la build a disparu.
+    assert.equal(git(b.racine, 'worktree', 'list').split('\n').length, 2);
+    assert.deepEqual(readdirSync(b.tmp).filter((n) => n.startsWith('rtp-deploiement-')), []);
+  });
+
   it('production sous le vrai bac à sable : mêmes étapes, RTP_DEPLOIEMENT=1', async () => {
     const b = banc({ fauxSandbox: false });
     const r = await construire(b, { cible: 'production' });
