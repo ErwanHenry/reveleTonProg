@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ligneRelectureAutorisee, verifierPerimetre } from '../../scripts/lib/veille/perimetre-ecriture.ts';
+import { ligneRelectureAutorisee, verifierPerimetre, verifierPerimetreReprise } from '../../scripts/lib/veille/perimetre-ecriture.ts';
 import { ajouterMotif, ecartCorrespondancesAutorise } from '../../scripts/lib/veille/decider.ts';
 import type { Executer } from '../../scripts/lib/veille/alertes.ts';
 
@@ -264,4 +264,115 @@ describe('verifierPerimetre : motif inséré dans correspondances.yaml', () => {
       assert.ok(raisonsDe().includes('correspondances_existantes'));
     });
   }
+});
+
+// Quick 261208-gbf : garde étroite du commit de reprise des brouillons de l'automate. Fiche inventée `essai-un`.
+describe('verifierPerimetreReprise', () => {
+  const CHEMIN = 'src/content/candidats/essai-un.yaml';
+  const FICHE = `id: essai-un
+statuts:
+  - code: pressenti
+    date: 2026-06-01
+    source:
+      url: https://exemple.invalid/a
+    statut_relecture: relu
+    relecteur: Test
+    date_relecture: 2026-06-02
+  - code: declare
+    date: 2026-11-25
+    source:
+      url: https://exemple.invalid/b
+      date_consultation: 2026-11-20
+    statut_relecture: brouillon
+site_officiel: https://exemple.invalid/
+`;
+  const relue = (relecteur = AGENT): string =>
+    FICHE.replace('date_consultation: 2026-11-20\n    statut_relecture: brouillon\n', `date_consultation: 2026-11-20\n    statut_relecture: relu\n    relecteur: ${relecteur}\n    date_relecture: 2026-12-08\n`);
+  const JOURNAL = `${BASE['relecture/journal.jsonl']}${relecture('statut:essai-un')}\n`;
+  const poser = (fiche = FICHE): void => {
+    ecrire(CHEMIN, fiche);
+    indexer(CHEMIN);
+    git('commit', '-q', '-m', 'fiche jouette');
+  };
+  const reprise = (fiche: string, journal = JOURNAL, fiches: readonly string[] = ['essai-un']): string[] => {
+    ecrire(CHEMIN, fiche);
+    ecrire('relecture/journal.jsonl', journal);
+    indexer(CHEMIN, 'relecture/journal.jsonl');
+    const r = verifierPerimetreReprise(racine, executer, fiches);
+    return r.ok ? [] : [...new Set(r.raisons.map((x) => x.raison))];
+  };
+
+  it('accepte brouillon vers relu du statut retenu, plus une ligne de journal statut:<fiche>', () => {
+    poser();
+    assert.deepEqual(reprise(relue()), []);
+  });
+  it('refuse : fiche non ciblée modifiée', () => {
+    poser();
+    ecrire('src/content/candidats/a.yaml', 'id: a-b\nnom: X\n');
+    indexer('src/content/candidats/a.yaml');
+    assert.deepEqual(reprise(relue()), ['reprise']);
+    git('reset', '-q', '--hard');
+    assert.deepEqual(reprise(relue(), JOURNAL, []), ['reprise']);
+  });
+  for (const [nom, fiche] of [
+    ['autre champ du statut ciblé', relue().replace('date_consultation: 2026-11-20', 'date_consultation: 2026-11-21')],
+    ['date du statut ciblé', relue().replace('date: 2026-11-25', 'date: 2026-11-26')],
+    ['source du statut ciblé', relue().replace('https://exemple.invalid/b', 'https://exemple.invalid/c')],
+    ['motif ajouté au statut ciblé', relue().replace('  - code: declare\n', '  - code: declare\n    motif: retrait\n')],
+    ['autre statut de la fiche', relue().replace('relecteur: Test', 'relecteur: Autre')],
+    ['clé de premier niveau', relue().replace('site_officiel: https://exemple.invalid/', 'site_officiel: https://exemple.invalid/x')],
+    ['relecteur différent', relue('Erwan Henry')],
+    ['statut laissé en brouillon', FICHE.replace('site_officiel', 'nom: X\nsite_officiel')],
+  ] as const) {
+    it(`refuse : ${nom}`, () => {
+      poser();
+      assert.deepEqual(reprise(fiche), ['reprise']);
+    });
+  }
+  it('refuse : statut déjà relu dans HEAD', () => {
+    poser(relue());
+    assert.deepEqual(reprise(relue().replace('date_relecture: 2026-12-08', 'date_relecture: 2026-12-09'), JOURNAL), ['reprise']);
+  });
+  for (const [nom, journal] of [
+    ['relecture d\'une case', `${BASE['relecture/journal.jsonl']}${relecture('case:sante/essai-un')}\n`],
+    ['statut d\'une autre fiche', `${BASE['relecture/journal.jsonl']}${relecture('statut:a-b')}\n`],
+    ['autre relecteur', `${BASE['relecture/journal.jsonl']}${relecture('statut:essai-un', 'Erwan Henry')}\n`],
+    ['deux lignes pour la fiche', `${JOURNAL}${relecture('statut:essai-un')}\n`],
+    ['ligne retirée', relecture('statut:essai-un') + '\n'],
+    ['aucune ligne', BASE['relecture/journal.jsonl'] as string],
+  ] as const) {
+    it(`refuse au journal : ${nom}`, () => {
+      poser();
+      assert.deepEqual(reprise(relue(), journal), ['reprise']);
+    });
+  }
+  for (const rel of ['data/couverture-themes.yaml', 'ids.lock', 'data/import/correspondances.yaml']) {
+    it(`refuse un fichier hors des deux chemins : ${rel}`, () => {
+      poser();
+      ecrire(rel, `${BASE[rel]}x: 1\n`);
+      indexer(rel);
+      assert.deepEqual(reprise(relue()), ['reprise']);
+    });
+  }
+  it('refuse un fichier ajouté, supprimé ou renommé', () => {
+    poser();
+    ecrire('src/content/candidats/essai-deux.yaml', 'id: essai-deux\n');
+    indexer('src/content/candidats/essai-deux.yaml');
+    assert.deepEqual(reprise(relue(), JOURNAL, ['essai-un', 'essai-deux']), ['reprise']);
+    git('reset', '-q', '--hard');
+    rmSync(path.join(racine, 'src/content/candidats/a.yaml'));
+    indexer('src/content/candidats/a.yaml');
+    assert.ok(reprise(relue()).includes('suppression'));
+    git('reset', '-q', '--hard');
+    renameSync(path.join(racine, CHEMIN), path.join(racine, 'src/content/candidats/essai-trois.yaml'));
+    git('add', '-A', 'src/content/candidats');
+    const r = verifierPerimetreReprise(racine, executer, ['essai-un']);
+    assert.ok(!r.ok && r.raisons.some((x) => x.raison === 'suppression'));
+  });
+  it('refuse un texte_source ajouté, sans citer le contenu des lignes', () => {
+    poser();
+    const r = reprise(`${relue()}texte_source: "SECRETXYZ"\n`);
+    assert.ok(r.includes('texte_source') && r.includes('reprise'));
+    assert.ok(!JSON.stringify(verifierPerimetreReprise(racine, executer, ['essai-un'])).includes('SECRETXYZ'));
+  });
 });

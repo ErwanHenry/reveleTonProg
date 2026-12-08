@@ -26,17 +26,20 @@ function fauxExecuter(): { executer: Executer; appels: string[][] } {
 }
 
 describe('codes fermés', () => {
-  it('25 arrêts (controle_inacheve ajouté par le quick 261203-jlz), 5 issues (main_en_ligne ajoutée par le quick 261203-ch6), disjoints ; motif_a_decider et date_au_mois retirés (décision du 2026-12-01)', () => {
+  it('25 arrêts (controle_inacheve ajouté par le quick 261203-jlz), 6 issues (main_en_ligne ajoutée par le quick 261203-ch6, reprise_epuisee par le quick 261208-gbf), disjoints ; motif_a_decider et date_au_mois retirés (décision du 2026-12-01)', () => {
     assert.equal(CODES_ARRET.length, 25);
     for (const c of ['motif_a_decider', 'date_au_mois']) {
       assert.ok(!(CODES_ARRET as readonly string[]).includes(c), c);
       assert.ok(!Object.hasOwn(LIBELLES, c), c);
       assert.ok(!estCodeAuto(c), c);
     }
-    assert.equal(CODES_ISSUE.length, 5);
+    assert.equal(CODES_ISSUE.length, 6);
+    assert.ok((CODES_ISSUE as readonly string[]).includes('reprise_epuisee'));
+    assert.ok(!CODES_TRANSITOIRES.includes('reprise_epuisee'));
+    assert.equal(LIBELLES.reprise_epuisee, "statut laissé en brouillon par l'automate : non confirmé par les deux agents après trois tentatives, relecture humaine requise");
     assert.ok((CODES_ISSUE as readonly string[]).includes('main_en_ligne'));
     for (const c of CODES_ISSUE) assert.ok(!(CODES_ARRET as readonly string[]).includes(c));
-    assert.equal(Object.keys(LIBELLES).length, 30);
+    assert.equal(Object.keys(LIBELLES).length, 31);
     // Quick 261203-ch6 : libellés de la mise en ligne de main par l'automate et de la version en ligne non située.
     assert.equal(LIBELLES.main_en_ligne, 'main mise en ligne (tête de main vérifiée par ci:local)');
     assert.equal(LIBELLES.main_non_deploye, "version en ligne inconnue ou hors de la lignée de main : l'automate ne la remplace pas sans examen");

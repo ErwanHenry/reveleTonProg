@@ -15,7 +15,7 @@ export type MotifRenoncement = (typeof MOTIFS_RENONCEMENT)[number];
 
 export type ReserveAuto =
   | { genre: 'motif'; fiche: string; motif: MotifRenoncement; origine: 'agents' | 'defaut' }
-  | { genre: 'statut_non_relu'; fiche: string; raison: 'doute_agent' | 'date_au_mois' }
+  | { genre: 'statut_non_relu'; fiche: string; raison: 'doute_agent' | 'date_au_mois' | 'reprise_epuisee' }
   | { genre: 'identite_repli'; fiche: string }
   | { genre: 'mesures_retirees'; fiche: string; nombre: number };
 
@@ -25,7 +25,8 @@ export const RESERVES_MAX = 50;
 export const NOMBRE_MESURES_MAX = 999;
 
 /** Raisons fermées d'un statut laissé non relu (constantes : l'orchestrateur ne porte aucun ancien code d'arrêt). */
-export const RAISON_NON_RELU = { doute: 'doute_agent', dateAuMois: 'date_au_mois' } as const;
+// `reprise_epuisee` (quick 261208-gbf) : brouillon de l'automate non confirmé par les deux agents après trois tentatives.
+export const RAISON_NON_RELU = { doute: 'doute_agent', dateAuMois: 'date_au_mois', repriseEpuisee: 'reprise_epuisee' } as const;
 
 export const estMotifRenoncement = (v: unknown): v is MotifRenoncement => typeof v === 'string' && (MOTIFS_RENONCEMENT as readonly string[]).includes(v);
 
@@ -80,7 +81,7 @@ function lireReserve(v: unknown): ReserveAuto | null {
   }
   if (o.genre === 'statut_non_relu') {
     if (!clesExactes(o, ['genre', 'fiche', 'raison'])) return null;
-    if (o.raison !== 'doute_agent' && o.raison !== 'date_au_mois') return null;
+    if (o.raison !== 'doute_agent' && o.raison !== 'date_au_mois' && o.raison !== 'reprise_epuisee') return null;
     return { genre: 'statut_non_relu', fiche, raison: o.raison };
   }
   if (o.genre === 'identite_repli') {

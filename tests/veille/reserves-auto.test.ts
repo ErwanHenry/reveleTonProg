@@ -2,7 +2,7 @@
 // Statuts jouets écrits à la main ; personne fictive seulement.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { NOMBRE_MESURES_MAX, choisirMotif, ligneReserve, lireReserves, motifCoherent, motifParDefaut, type ReserveAuto } from '../../scripts/lib/veille/reserves-auto.ts';
+import { NOMBRE_MESURES_MAX, RAISON_NON_RELU, choisirMotif, ligneReserve, lireReserves, motifCoherent, motifParDefaut, type ReserveAuto } from '../../scripts/lib/veille/reserves-auto.ts';
 
 const st = (code: string, date: string, statut_relecture = 'relu'): Record<string, unknown> => ({ code, date, statut_relecture });
 const FICHE = 'essai-fictif';
@@ -43,6 +43,11 @@ describe('ligneReserve', () => {
     assert.equal(ligneReserve({ genre: 'statut_non_relu', fiche: FICHE, raison: 'doute_agent' }), 'statut non relu essai-fictif (doute_agent)');
     assert.equal(ligneReserve({ genre: 'statut_non_relu', fiche: FICHE, raison: 'date_au_mois' }), 'statut non relu essai-fictif (date_au_mois)');
     assert.equal(ligneReserve({ genre: 'identite_repli', fiche: FICHE }), 'identité par repli essai-fictif');
+  });
+  it('reprise épuisée (quick 261208-gbf) : raison fermée, relue, ligne exacte', () => {
+    const r: ReserveAuto = { genre: 'statut_non_relu', fiche: FICHE, raison: RAISON_NON_RELU.repriseEpuisee };
+    assert.equal(ligneReserve(r), 'statut non relu essai-fictif (reprise_epuisee)');
+    assert.deepEqual(lireReserves([r, { genre: 'statut_non_relu', fiche: FICHE, raison: 'reprise_epuise' }]), [r]);
   });
 });
 
