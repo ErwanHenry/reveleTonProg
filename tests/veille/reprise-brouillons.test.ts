@@ -88,7 +88,7 @@ beforeEach(() => {
   commit('base');
 });
 
-const ATTENDU: BrouillonAuto = { fiche: 'essai-un', idAmont: 'un', code: 'declare', date: '2026-11-25', url: 'https://exemple.invalid/2026-11-25', nomFamille: 'Un' };
+const ATTENDU: BrouillonAuto = { fiche: 'essai-un', idAmont: 'un', code: 'declare', date: '2026-11-25', url: 'https://exemple.invalid/2026-11-25', dateSource: '2026-11-25', nomFamille: 'Un' };
 
 describe('blocs des statuts (au texte)', () => {
   it('bornes 1-indexées incluses, fin avant la clé de premier niveau suivante, lignes vides de fin exclues', () => {
@@ -108,7 +108,7 @@ describe('blocs des statuts (au texte)', () => {
 });
 
 describe('recensement des brouillons de l’automate', () => {
-  const ajoutAutomate = (texteStatut: string, message = SUJET, auteur = IDENTITE_AUTOMATE): void => {
+  const ajoutAutomate = (texteStatut: string, message = SUJET, auteur: { nom: string; email: string } = IDENTITE_AUTOMATE): void => {
     ecrire(CHEMIN_UN, fiche('essai-un', ANCIEN + texteStatut));
     commit(message, auteur);
   };

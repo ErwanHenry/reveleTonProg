@@ -40,6 +40,8 @@ export interface BrouillonAuto {
   code: CodeStatut;
   date: string;
   url: string;
+  /** Date de la source (`date_publication`, à défaut `date`), dérivée comme le rapport d'import (sourceDe) : cohérence avec le jeu (M-2). */
+  dateSource: string;
   nomFamille: string;
 }
 
@@ -167,7 +169,8 @@ function examinerFiche(racine: string, nomFichier: string, table: Map<string, { 
     if (!vus.has(sha)) vus.set(sha, git(['merge-base', '--is-ancestor', sha, b]).status === 0);
     if (vus.get(sha) !== true) return ecart('modifie_apres');
   }
-  return { fiche, verdict: { ok: true, brouillon: { fiche, idAmont: entree.idAmont, code: retenu.code, date: retenu.date, url, nomFamille: entree.nom } } };
+  const dateSource = String(source.date_publication ?? retenu.date);
+  return { fiche, verdict: { ok: true, brouillon: { fiche, idAmont: entree.idAmont, code: retenu.code, date: retenu.date, url, dateSource, nomFamille: entree.nom } } };
 }
 
 /** Recensement des brouillons de l'automate (M-1). Ne lève jamais : toute erreur de lecture écarte la fiche. */
