@@ -310,7 +310,7 @@ export function assemblerSources(textes: readonly string[], noms: readonly strin
 }
 
 /** Ligne fixe des prompts : forme des sources longues. */
-const LIGNE_EXTRAITS = `Une source plus longue que la part lue est réduite à des extraits autour du nom de la personne, séparés par [...] ; une citation vient d'un seul extrait, recopiée telle quelle, sans jamais écrire [...] ni relier deux extraits.`;
+const LIGNE_EXTRAITS = `Une source plus longue que la part lue est réduite à des extraits autour du nom de la personne, séparés par [...] ; une citation vient d'un seul extrait : une phrase entière recopiée caractère par caractère, sans aucun point de suspension ni crochet (ni [...], ni […], ni …), sans relier deux extraits ni paraphrase.`;
 
 export function promptVerification(role: 'verificateur' | 'contradicteur', q: QuestionAgent, texte: string): string {
   const personne = uneLigne(q.personne);
