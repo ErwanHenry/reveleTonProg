@@ -573,6 +573,43 @@ candidats:
       institutions:
         niveau: fort
         note: "lettre, partie III « Protéger la démocratie » et proposition 12 : rétablissement du septennat, discipline sur le 49.3, dose de proportionnelle, participation citoyenne ; propositions 16 et 17 sur la décentralisation et les normes"
+  - id: joel-cheve
+    acces: aucun_site
+    urls_bloquees: []
+    sources: []
+    urls_consultees:
+      - https://www.franceinfo.fr/elections/presidentielle/portraits-qui-sont-les-candidats-declares-a-l-election-presidentielle-de-2027_8208032.html
+    cellules:
+      logement:
+        niveau: aucun
+        note: "aucune source de programme lue au 2026-12-08 : voir urls_consultees"
+      ecole:
+        niveau: aucun
+        note: "aucune source de programme lue au 2026-12-08 : voir urls_consultees"
+      retraites:
+        niveau: aucun
+        note: "aucune source de programme lue au 2026-12-08 : voir urls_consultees"
+      sante:
+        niveau: aucun
+        note: "aucune source de programme lue au 2026-12-08 : voir urls_consultees"
+      securite:
+        niveau: aucun
+        note: "aucune source de programme lue au 2026-12-08 : voir urls_consultees"
+      climat:
+        niveau: aucun
+        note: "aucune source de programme lue au 2026-12-08 : voir urls_consultees"
+      travail:
+        niveau: aucun
+        note: "aucune source de programme lue au 2026-12-08 : voir urls_consultees"
+      impots:
+        niveau: aucun
+        note: "aucune source de programme lue au 2026-12-08 : voir urls_consultees"
+      europe-et-monde:
+        niveau: aucun
+        note: "aucune source de programme lue au 2026-12-08 : voir urls_consultees"
+      institutions:
+        niveau: aucun
+        note: "aucune source de programme lue au 2026-12-08 : voir urls_consultees"
   - id: christian-collovati
     acces: ok
     urls_bloquees: []

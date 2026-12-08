@@ -46,6 +46,10 @@ cases:
     etat: mesures
     verifie_le: 2026-11-03
     verifie_par: Claude (agent), à relire par Erwan Henry
+  - candidat: joel-cheve
+    etat: programme_non_publie
+    verifie_le: 2026-12-08
+    verifie_par: l'agent d'IA Claude
   - candidat: christian-collovati
     etat: mesures
     verifie_le: 2026-11-03

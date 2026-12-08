@@ -20,3 +20,15 @@ statuts:
       date_publication: 2026-04-02
       date_consultation: 2026-10-28
     statut_relecture: brouillon
+  - code: renonce
+    motif: retrait
+    date: 2026-11-25
+    source:
+      type: presse
+      titre: "franceinfo — Portraits : qui sont les candidats déclarés à l'élection présidentielle de 2027 ? (38 candidats au 25 novembre 2026)"
+      url: https://www.franceinfo.fr/elections/presidentielle/portraits-qui-sont-les-candidats-declares-a-l-election-presidentielle-de-2027_8208032.html
+      date_publication: 2026-11-25
+      date_consultation: 2026-12-02
+    statut_relecture: relu
+    relecteur: l'agent d'IA Claude
+    date_relecture: 2026-12-08

@@ -357,6 +357,7 @@ correspondances:
     prenom: Lydie
     nom: Massard
     nom_tri: Massard
+    motif: retrait
     type_source_statut: presse
   lucas-lundy:
     id: benjamin-lucas-lundy
@@ -384,4 +385,10 @@ correspondances:
     nom: Lagarde
     nom_tri: Lagarde Christine
     motif: non_candidat
+    type_source_statut: presse
+  cheve:
+    id: joel-cheve
+    prenom: Joël
+    nom: Chevé
+    nom_tri: Chevé
     type_source_statut: presse
