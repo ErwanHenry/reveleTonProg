@@ -232,7 +232,12 @@ export async function construireDeploiement(o: OptionsConstruction): Promise<Bui
   // CR-01 : dossier temporaire propre à la build (TMPDIR de ses étapes) ; le TMPDIR de l'utilisateur ne lui est plus
   // ouvert en écriture.
   const dossierTmp = path.join(tmp, `${nom}-tmp`);
-  let admin = path.join(reel(path.join(o.racine, '.git')), 'worktrees', nom);
+  // Dossier git commun : `<racine>/.git` pour un dépôt ordinaire, celui du dépôt principal quand la racine est elle-même
+  // un worktree lié (le worktree dédié de l'automate), où `.git` est un fichier et où les worktrees ajoutés sont
+  // administrés dans le dépôt principal.
+  const communGit = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'], o.racine);
+  const dossierGitCommun = communGit.code === 0 && communGit.stdout.trim() !== '' ? reel(communGit.stdout.trim()) : reel(path.join(o.racine, '.git'));
+  let admin = path.join(dossierGitCommun, 'worktrees', nom);
   o.ecrire(`worktree temporaire du commit ${o.sha.slice(0, 12)} : ${dossier}`);
   const ajout = await git(['-c', 'core.hooksPath=/dev/null', 'worktree', 'add', '--quiet', '--detach', dossier, o.sha], o.racine, 10 * MIN);
 
@@ -252,7 +257,7 @@ export async function construireDeploiement(o: OptionsConstruction): Promise<Bui
     const retrait = gitdirConforme ? await git(['worktree', 'remove', '--force', dossier], o.racine, 5 * MIN) : null;
     if (retrait === null || retrait.code !== 0) {
       if (sous(dossier, tmp) && dossier !== tmp) rmSync(dossier, { recursive: true, force: true });
-      if (sous(admin, path.join(reel(path.join(o.racine, '.git')), 'worktrees'))) rmSync(admin, { recursive: true, force: true });
+      if (sous(admin, path.join(dossierGitCommun, 'worktrees'))) rmSync(admin, { recursive: true, force: true });
     }
     await git(['worktree', 'prune'], o.racine);
     if (sous(dossierTmp, tmp) && dossierTmp !== tmp) rmSync(dossierTmp, { recursive: true, force: true });
