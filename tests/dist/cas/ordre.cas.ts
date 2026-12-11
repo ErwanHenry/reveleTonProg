@@ -17,7 +17,7 @@ const elements = (n: Noeud): Noeud[] => n.enfants.filter((e): e is Noeud => type
 const compact = (s: string): string => s.replace(/[\s"']+/g, '');
 
 const AIDE =
-  "Les candidats sont classés par ordre alphabétique du nom, jamais selon les sondages. L'ordre aléatoire change à chaque chargement de la page.";
+  "Les candidats sont classés par ordre alphabétique du nom, jamais selon les sondages. En ordre aléatoire, l'ordre change chaque fois que vous ouvrez ou rechargez la page.";
 
 export default function ordre(ctx: ContexteSite): void {
   const racine = materialiserCorpusM1(path.join(ctx.tmp(), 'ordre'));

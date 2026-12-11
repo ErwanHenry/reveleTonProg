@@ -40,7 +40,7 @@ export const DESCRIPTIONS_NIVEAUX = {
   resume: 'Une phrase par mesure.',
   detaille: 'Le coût annoncé, le calendrier, ce que le texte ne précise pas et la citation du programme.',
   enfant: 'Des mots simples, avec les mots difficiles expliqués.',
-  aine: 'Un texte plus grand et les thèmes qui touchent souvent les retraités en premier.',
+  aine: 'Un texte plus grand, et un bloc « Ce qui me concerne » qui renvoie vers les thèmes publiés touchant souvent les retraités.',
 } as const satisfies Record<(typeof NIVEAUX)[number], string>;
 
 export const LIBELLES_STATUT: Record<CodeStatut, string> = {
