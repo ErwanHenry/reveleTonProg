@@ -27,6 +27,8 @@ describe('plist de la veille', () => {
     for (const h of HEURES) assert.match(x, new RegExp(`<key>Hour</key><integer>${h}</integer><key>Minute</key><integer>0</integer>`));
     assert.match(x, /<string>\/bin\/sh<\/string>\s*<string>\/Users\/essai\/\.cache\/rtp\/veille d'essai\/lancer\.sh<\/string>/);
     assert.match(x, /<key>RunAtLoad<\/key><false\/>/);
+    // Priorité normale : ProcessType Background ralentissait ci:local d'un facteur cinq (quick 261211-pp7).
+    assert.doesNotMatch(x, /ProcessType|Background/);
     assert.match(x, /journal\.log/);
   });
 
