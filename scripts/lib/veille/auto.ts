@@ -78,6 +78,7 @@ import {
   noterRefusRevue,
   recenserMesuresBrouillon,
   type MesureARevoir,
+  revueMesuresActive,
 } from './revue-mesures.ts';
 import {
   IDENTITE_AUTOMATE,
@@ -1375,6 +1376,13 @@ async function reviserMesures(p: Passage): Promise<IssueReprise> {
     const situation = await situerEnLigne(d, 'publier', wt, tete);
     if (situation.etat === 'inconnu') throw new Arret('main_non_deploye', situation.raison);
     if (situation.etat === 'en_retard') throw new Arret('main_a_avance', `${situation.raison} : main a avancé depuis sa vérification par ce passage`);
+
+    // Interrupteur de la revue des mesures (config/publication.yml, décision du 2026-12-12), lu sur origin/main, échec
+    // fermé : désactivée, aucune mesure n'est examinée ni soumise aux agents, aucun coût, une ligne de journal.
+    if (!revueMesuresActive(wt)) {
+      note('revue des mesures désactivée');
+      return rien();
+    }
 
     // Examen de référence sur origin/main : contrôles déterministes (DEC-1 : écarts non comptés), élagage des compteurs.
     const recensees = recenserMesuresBrouillon(wt, filtre);

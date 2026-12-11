@@ -1328,6 +1328,33 @@ describe('revue des mesures par les agents (quick 261211-3o6)', () => {
     for (const x of lireEtatAuto(m.dossier).revuesMesures) assert.ok(x.mesure.startsWith(`${FICHE_FICTIVE}/`), x.mesure);
   };
 
+  /** Écrit la valeur du drapeau `revue_mesures_active` dans l'origine du monde (un commit), jamais dans le dépôt réel. */
+  const drapeau = (m: MondeAuto, valeur: string): void => {
+    git(m.depot, ['fetch', '-q', 'origin']);
+    git(m.depot, ['reset', '-q', '--hard', 'origin/main']);
+    const texte = readFileSync(path.join(m.depot, 'config/publication.yml'), 'utf8').replace(/^revue_mesures_active: .*$/m, `revue_mesures_active: ${valeur}`);
+    m.commitOrigineFichiers({ 'config/publication.yml': texte }, 'test: drapeau de la revue des mesures');
+  };
+
+  for (const [nom, valeur] of [
+    ['false', 'false'],
+    ['illisible', 'peut-etre'],
+  ] as const) {
+    it(`interrupteur ${nom} : aucune mesure soumise aux agents, aucun coût, aucun commit, une ligne de journal`, async () => {
+      const m = preparer({ scenariosClaude: [CONFIRME_M()] });
+      ajouterMesuresBrouillonFictives(m, [{ slug: 'guichet-essai', theme: 'sante' }]);
+      drapeau(m, valeur);
+      const tete = m.shaOrigine();
+      const { deps } = scripter(m);
+      const r = await passer(m, deps);
+      assert.equal(r.code, 'rien_a_faire', JSON.stringify(r));
+      assert.equal(m.fauxClaude.journal().length, 0, 'aucun agent appelé');
+      assert.equal(m.shaOrigine(), tete, 'aucun commit');
+      assert.deepEqual(revues(m), []);
+      assert.equal(m.journal.filter((l) => l.includes('revue des mesures désactivée')).length, 1);
+    });
+  }
+
   it('une mesure fictive confirmée par les deux agents : un commit de l’automate, relue, publiée', async () => {
     const m = preparer({ scenariosClaude: [CONFIRME_M()] });
     ajouterMesuresBrouillonFictives(m, [{ slug: 'guichet-essai', theme: 'sante' }]);

@@ -1264,6 +1264,9 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     for (const x of ['2026-12-11', 'revue_epuisee', '--reprendre', '15 mesures', '3 USD', "deux agents d'IA Claude", 'à blanc', 'npm run relecture -- marquer mesure']) {
       assert.ok(s.includes(x), `« ${x} » absent de « Revue des mesures »`);
     }
+    for (const x of ['revue_mesures_active', '2026-12-12', 'revue des mesures désactivée', 'auto-desactive', 'échec fermé']) {
+      assert.ok(s.includes(x), `« ${x} » absent de « Revue des mesures » (interrupteur)`);
+    }
     assert.equal(REVUE_MESURES_MAX_PAR_PASSAGE, 15);
     assert.equal(BUDGET_REVUE_MESURES_USD, 3);
     assert.equal(REVUE_TENTATIVES_MAX, 3);

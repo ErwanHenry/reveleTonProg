@@ -33,6 +33,7 @@ import { haystack, quoteIn } from '../../../src/lib/content-core/rules/text/verb
 import { extractWordNumbers } from '../../../src/lib/content-core/rules/text/word-numbers.ts';
 import { words } from '../../../src/lib/content-core/rules/text/words.ts';
 import { lireYamlPlafonne } from '../../../src/lib/content-core/yaml-plafonne.ts';
+import { loadPublicationConfig } from '../../../src/lib/publication-config.ts';
 import { empreinteMesure } from '../relecture/etat.ts';
 import { lireJournal, lireNotes, notesOuvertes } from '../relecture/registre.ts';
 import { neutraliserBornes, nomsExtraitsMesure, positionsNom } from './agent-claude.ts';
@@ -40,6 +41,20 @@ import { ID_CANDIDAT } from './identite.ts';
 import { TEXTE_MAX } from './sources-texte.ts';
 
 export const REVUE_TENTATIVES_MAX = 3;
+/**
+ * Interrupteur de la revue des mesures (décision d'Erwan du 2026-12-12) : drapeau `revue_mesures_active` de
+ * config/publication.yml, lu à la racine donnée (le worktree aligné sur origin/main). Clé absente : actif. Valeur
+ * illisible, fichier illisible ou toute erreur de lecture : INACTIF (échec fermé). Les statuts et le reste de
+ * l'automate ne dépendent pas de ce drapeau.
+ */
+export function revueMesuresActive(racine: string): boolean {
+  try {
+    return loadPublicationConfig(racine).revueMesuresActive;
+  } catch {
+    return false;
+  }
+}
+
 export const REVUE_MESURES_MAX_PAR_PASSAGE = 15;
 export const BUDGET_REVUE_MESURES_USD = 3;
 export const REVUES_MAX = 500;

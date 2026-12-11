@@ -80,3 +80,36 @@ describe('estOuvert', () => {
     assert.equal(estOuvert(new Set(['a']), 'b'), false);
   });
 });
+
+// Interrupteur de la revue des mesures (décision d'Erwan du 2026-12-12) : clé absente = actif, booléen pris tel quel,
+// toute autre valeur = INACTIF (échec fermé), sans jamais faire échouer la lecture de la liste blanche.
+describe('revue_mesures_active', () => {
+  const lire = (contenu: string | undefined): boolean => loadPublicationConfig(racineAvec(contenu)).revueMesuresActive;
+  it('fichier absent : actif', () => assert.equal(lire(undefined), true));
+  it('clé absente : actif', () => assert.equal(lire('themes_ouverts:\n  - sante\n'), true));
+  it('true : actif', () => assert.equal(lire('themes_ouverts: []\nrevue_mesures_active: true\n'), true));
+  it('false : inactif', () => assert.equal(lire('themes_ouverts: []\nrevue_mesures_active: false\n'), false));
+  it('la clé peut précéder la liste', () => assert.equal(lire('revue_mesures_active: false\nthemes_ouverts: []\n'), false));
+  for (const [nom, valeur] of [
+    ['texte', 'oui'],
+    ['texte entre guillemets', '"true"'],
+    ['nombre', '1'],
+    ['nul', 'null'],
+    ['vide', ''],
+    ['liste', '[true]'],
+  ] as const) {
+    it(`valeur illisible (${nom}) : inactif, la liste blanche reste lue`, () => {
+      const c = loadPublicationConfig(racineAvec(`themes_ouverts:\n  - sante\nrevue_mesures_active: ${valeur}\n`));
+      assert.equal(c.revueMesuresActive, false);
+      assert.deepEqual(c.themesOuverts, ['sante']);
+    });
+  }
+  it('clé en double : toujours refusée', () => {
+    assert.throws(() => lire('themes_ouverts: []\nrevue_mesures_active: true\nrevue_mesures_active: false\n'), /config\/publication\.yml/);
+  });
+  it('le fichier du vrai corpus a la clé à true', () => {
+    const c = loadPublicationConfig(REPO_ROOT);
+    assert.equal(c.revueMesuresActive, true);
+    assert.match(readFileSync(c.fichier, 'utf8'), /^revue_mesures_active: true$/m);
+  });
+});

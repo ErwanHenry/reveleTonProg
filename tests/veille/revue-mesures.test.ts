@@ -4,7 +4,8 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { loadAll } from '../../src/lib/content-core/load.ts';
 import { MOTS_INTERDITS, VERBES_CONNOTES } from '../../src/lib/content-core/rules/config.ts';
@@ -28,6 +29,7 @@ import {
   tentativesRevue,
   type RaisonEcartMesure,
 } from '../../scripts/lib/veille/revue-mesures.ts';
+import { revueMesuresActive } from '../../scripts/lib/veille/revue-mesures.ts';
 import { corpusRelecture, nettoyerCorpusRelecture, type CorpusRelecture } from '../helpers/corpus-relecture.ts';
 import { SCHEMAS_DIR } from '../helpers/validate-yaml.ts';
 
@@ -306,5 +308,33 @@ describe('compteurs et plafonds de la revue', () => {
     assert.equal(continuerLot({ revues: 15, depense: 0 }), false);
     assert.equal(continuerLot({ revues: 1, depense: 2.99 }), true);
     assert.equal(continuerLot({ revues: 1, depense: 3 }), false);
+  });
+});
+
+// Interrupteur de la revue des mesures (décision d'Erwan du 2026-12-12) : lu par la fonction que le passage appelle.
+describe('revueMesuresActive (interrupteur, échec fermé)', () => {
+  const racines: string[] = [];
+  after(() => {
+    for (const r of racines) rmSync(r, { recursive: true, force: true });
+  });
+  const racine = (contenu: string | undefined): string => {
+    const r = mkdtempSync(path.join(os.tmpdir(), 'rtp-drapeau-'));
+    racines.push(r);
+    if (contenu !== undefined) {
+      mkdirSync(path.join(r, 'config'));
+      writeFileSync(path.join(r, 'config', 'publication.yml'), contenu);
+    }
+    return r;
+  };
+  it('actif : drapeau true, clé absente, fichier absent', () => {
+    assert.equal(revueMesuresActive(racine('themes_ouverts: []\nrevue_mesures_active: true\n')), true);
+    assert.equal(revueMesuresActive(racine('themes_ouverts: []\n')), true);
+    assert.equal(revueMesuresActive(racine(undefined)), true);
+  });
+  it('inactif : drapeau false, valeur illisible, fichier illisible', () => {
+    assert.equal(revueMesuresActive(racine('themes_ouverts: []\nrevue_mesures_active: false\n')), false);
+    assert.equal(revueMesuresActive(racine('themes_ouverts: []\nrevue_mesures_active: peut-etre\n')), false);
+    assert.equal(revueMesuresActive(racine('themes_ouverts: [a\n')), false);
+    assert.equal(revueMesuresActive(racine('themes_ouverts: []\nautre: 1\n')), false);
   });
 });
