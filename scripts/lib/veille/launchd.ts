@@ -39,6 +39,8 @@ function verifier(p: ParametresLaunchd): void {
   if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(p.reference)) throw new Error('référence : nom de référence git attendu');
 }
 
+// Pas de `ProcessType` Background (quick 261211-pp7) : macOS lui donne alors la plus basse priorité de processeur et
+// d'entrées-sorties à tout le passage, ses tests compris, qui tournent environ cinq fois plus lentement qu'en direct.
 export function plist(p: ParametresLaunchd): string {
   verifier(p);
   const heures = HEURES.map((h) => `      <dict><key>Hour</key><integer>${h}</integer><key>Minute</key><integer>0</integer></dict>`).join('\n');
@@ -58,7 +60,6 @@ export function plist(p: ParametresLaunchd): string {
 ${heures}
     </array>
     <key>RunAtLoad</key><false/>
-    <key>ProcessType</key><string>Background</string>
     <key>StandardOutPath</key><string>${xml(cheminJournal(p.dossier))}</string>
     <key>StandardErrorPath</key><string>${xml(cheminJournal(p.dossier))}</string>
   </dict>
