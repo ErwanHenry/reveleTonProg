@@ -1,0 +1,185 @@
+/*
+  Page d'un thème : repères et barre de commandes (quick 261211-dei, variante c des maquettes
+  .planning/sketches/bloc-theme/). Importé par la seule page thème : les pages candidat et l'accueil ne chargent
+  pas ces règles. Aucune propriété `order` : le DOM est l'ordre de lecture et l'ordre de tabulation.
+
+  Repères : la phrase de couverture à gauche, « Aller à un candidat » à droite (sous la phrase sur téléphone).
+  Barre : un seul cadre, « Niveau de lecture » (fieldset.niveaux, enfant direct de .lecteur) puis « Ordre des
+  candidats » (.ordre-bloc, fente `commandes`). .lecteur-contenu passe en `display: contents` pour que ses
+  enfants rejoignent la grille ; tout ce qui n'est pas le bloc d'ordre prend la pleine largeur sous la barre.
+*/
+
+.reperes {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+  margin: 0 0 2rem;
+}
+
+.reperes .couverture {
+  flex: 1 1 24rem;
+  margin: 0;
+  padding: 0 0 0 1rem;
+  background: none;
+  border-inline-start: 4px solid var(--nuit);
+  border-radius: 0;
+  font-size: var(--t-corps);
+}
+
+/* Un bouton à bord net, pas une pastille : les pastilles restent réservées aux choix */
+.reperes .acces-candidats {
+  margin: 0;
+}
+
+.reperes .acces-candidats summary {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  border: 2px solid var(--nuit);
+  border-radius: var(--rayon-bloc);
+  font-size: var(--t-label);
+  list-style: none;
+}
+
+.reperes .acces-candidats summary::after {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+.reperes .acces-candidats[open] summary::after {
+  rotate: -135deg;
+}
+
+/* La liste s'ouvre en panneau sous la rangée, par-dessus la page : rien ne se décale */
+.reperes .acces-candidats nav {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 100%;
+  z-index: 2;
+  max-height: 60vh;
+  margin-top: 0.5rem;
+  padding: 0.5rem 1rem;
+  overflow-y: auto;
+  background: var(--carte);
+  border: 2px solid var(--nuit);
+  border-radius: var(--rayon-bloc);
+}
+
+/* Barre de commandes */
+[data-contexte="theme"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-contexte="theme"]::before {
+  content: "";
+  grid-area: 1 / 1 / 3 / 2;
+  border-block: 1px solid var(--bord-carte);
+}
+
+[data-contexte="theme"] > .lecteur-contenu {
+  display: contents;
+}
+
+[data-contexte="theme"] > .lecteur-contenu > :not(.ordre-bloc) {
+  grid-column: 1 / -1;
+}
+
+[data-contexte="theme"] > .lecteur-contenu > h2 {
+  margin-top: 2rem;
+}
+
+[data-contexte="theme"] > .niveaux {
+  grid-area: 1 / 1;
+  align-content: start;
+  margin: 0;
+  padding: 1rem 0;
+}
+
+/* Légende dans le contenu (flottante : elle devient un élément de grille ou de flex comme les pastilles) */
+[data-contexte="theme"] .niveaux legend {
+  float: left;
+  flex: 1 0 100%;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+[data-contexte="theme"] .ordre-bloc {
+  grid-area: 2 / 1;
+  padding: 1rem 0;
+  border-top: 1px solid var(--bord-carte);
+}
+
+/* Description du niveau coché, reliée au radio par aria-describedby. Sans :has(), les quatre restent affichées. */
+.niveau-desc {
+  flex: 1 0 100%;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+@supports selector(:has(*)) {
+  .niveau-desc {
+    display: none;
+  }
+
+  .niveaux:has(#niv-resume:checked) #niv-resume-desc,
+  .niveaux:has(#niv-detaille:checked) #niv-detaille-desc,
+  .niveaux:has(#niv-enfant:checked) #niv-enfant-desc,
+  .niveaux:has(#niv-aine:checked) #niv-aine-desc {
+    display: block;
+  }
+}
+
+/* « Ce qui me concerne » suit la barre dans le DOM comme à l'écran ; sous Gros caractères il remplace la marge de niveaux.css */
+.lecteur[data-contexte="theme"]:has(> .niveaux #niv-aine:checked) .concerne-aine {
+  margin: 2rem 0 0;
+}
+
+@media (min-width: 37.5em) {
+  [data-contexte="theme"]::before {
+    border-inline: 1px solid var(--bord-carte);
+    border-radius: var(--rayon-carte);
+  }
+
+  [data-contexte="theme"] > .niveaux {
+    padding: 1rem;
+  }
+
+  [data-contexte="theme"] .ordre-bloc {
+    margin: 0 1rem;
+  }
+}
+
+/* « Gros caractères » règle la taille de la page : séparé des trois niveaux de contenu quand la rangée tient sur
+   une ligne (pas sous Gros caractères, où les pastilles plus grandes passent à la ligne) */
+@media (min-width: 48em) {
+  [data-contexte="theme"]:not(:has(> .niveaux #niv-aine:checked)) .niveau:nth-of-type(4) {
+    padding-inline-start: 0.5rem;
+    border-inline-start: 1px solid var(--bord-carte);
+  }
+}
+
+@media (min-width: 64em) {
+  [data-contexte="theme"] {
+    grid-template-columns: minmax(0, 61fr) minmax(0, 39fr);
+  }
+
+  [data-contexte="theme"]::before {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+
+  [data-contexte="theme"] .ordre-bloc {
+    grid-area: 1 / 2;
+    margin: 1rem 0;
+    padding: 0 1rem;
+    border-top: 0;
+    border-inline-start: 1px solid var(--bord-carte);
+  }
+}
