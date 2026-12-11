@@ -10,3 +10,9 @@
 #     - sante
 themes_ouverts:
   - sante
+
+# Interrupteur de la revue des mesures par les agents (décision d'Erwan du 2026-12-12). `true` (ou clé absente) :
+# l'automate peut faire relire les mesures en brouillon. `false` (ou toute valeur illisible) : aucune mesure n'est
+# soumise aux agents, aucun coût, une ligne de journal. N'arrête ni les statuts ni le reste de l'automate ; pour tout
+# arrêter : `touch ~/.cache/rtp/veille/auto-desactive`.
+revue_mesures_active: true

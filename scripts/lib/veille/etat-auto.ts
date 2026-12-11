@@ -8,6 +8,7 @@ import { ecrirePrive } from './etat.ts';
 import { ID_CANDIDAT } from './identite.ts';
 import { lireReserves, type ReserveAuto } from './reserves-auto.ts';
 import { TENTATIVES_MAX, lireReprises, type RepriseBrouillon } from './reprise-brouillons.ts';
+import { REVUE_TENTATIVES_MAX, lireRevues, type RevueMesure } from './revue-mesures.ts';
 
 export interface EtatAuto {
   version: 1;
@@ -39,6 +40,11 @@ export interface EtatAuto {
    * `--reprendre` ; un ancien fichier sans ce champ le lit `[]` ; lecture tolérante (lireReprises).
    */
   reprisesBrouillons: RepriseBrouillon[];
+  /**
+   * Quick 261211-3o6 : compteurs de la revue des mesures par les agents, clé (mesure, empreinte du contenu). Remis à
+   * zéro par `--reprendre` ; un ancien fichier sans ce champ le lit `[]` ; lecture tolérante (lireRevues).
+   */
+  revuesMesures: RevueMesure[];
 }
 
 export const ETAT_AUTO_VIDE: EtatAuto = {
@@ -59,6 +65,7 @@ export const ETAT_AUTO_VIDE: EtatAuto = {
   mainRefusee: null,
   // Tableau partagé par les copies `{ ...ETAT_AUTO_VIDE }` : jamais muté en place (les compteurs rendent une nouvelle liste).
   reprisesBrouillons: [],
+  revuesMesures: [],
 };
 
 export const cheminEtatAuto = (dossier: string): string => path.join(dossier, 'etat-auto.json');
@@ -97,6 +104,7 @@ export function lireEtatAuto(dossier: string): EtatAuto {
     reserves: lireReserves(j.reserves),
     mainRefusee: sha40(j.mainRefusee),
     reprisesBrouillons: lireReprises(j.reprisesBrouillons),
+    revuesMesures: lireRevues(j.revuesMesures),
   };
 }
 
@@ -135,5 +143,6 @@ export function lignesEtatAuto(e: EtatAuto): string[] {
     `Alertes en boîte d'envoi : ${e.boite.length}`,
     `Tête de main refusée par ci:local : ${e.mainRefusee === null ? 'aucune' : e.mainRefusee.slice(0, 12)}`,
     `Brouillons de l'automate en reprise : ${e.reprisesBrouillons.length}, dont ${e.reprisesBrouillons.filter((r) => r.tentatives >= TENTATIVES_MAX).length} épuisé(s)`,
+    `Mesures en revue par les agents : ${e.revuesMesures.length}, dont ${e.revuesMesures.filter((r) => r.tentatives >= REVUE_TENTATIVES_MAX).length} épuisée(s)`,
   ];
 }

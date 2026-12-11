@@ -8,15 +8,21 @@ import { lireCouverture } from '../../scripts/lib/couverture.ts';
 import {
   NOTE_GABARIT,
   RELECTEUR_AGENT,
+  RELECTEUR_MESURES,
   CasesNonVerifiees,
   ecartsCouverture,
   ecrireCasesManquantes,
   ecrireCorrespondances,
   ecrireMotifs,
   EcritureRefusee,
+  relireMesuresParAgents,
   relireParAgent,
   synchroniserCouverture,
 } from '../../scripts/lib/veille/ecriture-auto.ts';
+import { lireYamlPlafonne } from '../../src/lib/content-core/yaml-plafonne.ts';
+import { empreinteMesure } from '../../scripts/lib/relecture/etat.ts';
+import { relecteurValide } from '../../scripts/lib/relecture/editer.ts';
+import { corpusRelecture, nettoyerCorpusRelecture } from '../helpers/corpus-relecture.ts';
 import { THEMES_SPEC } from '../../scripts/lib/couverture.ts';
 
 // Tout se passe sur une COPIE du corpus réel dans un dossier temporaire : le dépôt n'est jamais modifié.
@@ -328,5 +334,53 @@ describe('relireParAgent', () => {
     const r = relireParAgent(racine, { cases: [], statuts: [{ candidat: 'jean-dupont', code: 'declare' }] }, '2026-11-26', maintenant);
     assert.equal(r.ok, false);
     assert.equal(lire(racine, 'src/content/candidats/jean-dupont.yaml'), avant);
+  });
+});
+
+describe('relireMesuresParAgents (quick 261211-3o6)', () => {
+  after(() => nettoyerCorpusRelecture());
+  const maintenant = (): Date => new Date('2026-12-11T10:00:00Z');
+  const ID = 'elise-erard/guichet-unique';
+  const MESURE = 'src/content/mesures/elise-erard/guichet-unique.yaml';
+
+  it('relecteur des mesures accepté par relecteurValide', () => {
+    assert.equal(RELECTEUR_MESURES, "deux agents d'IA Claude");
+    assert.equal(relecteurValide(RELECTEUR_MESURES), true);
+  });
+
+  it('marque relu sur une copie du corpus fictif M1 : trois champs et une ligne de journal', () => {
+    const c = corpusRelecture();
+    cpSync(path.join(REPO, 'schemas'), c.chemin('schemas'), { recursive: true });
+    const avant = lireYamlPlafonne(c.lire(MESURE), MESURE);
+    const r = relireMesuresParAgents(c.racine, [ID], '2026-12-11', maintenant);
+    assert.deepEqual({ relus: r.relus, refus: r.refus }, { relus: [ID], refus: [] }, r.messages.join('\n'));
+    const apres = lireYamlPlafonne(c.lire(MESURE), MESURE);
+    assert.equal(apres.statut_relecture, 'relu');
+    assert.equal(apres.relecteur, RELECTEUR_MESURES);
+    assert.equal(apres.date_relecture, '2026-12-11');
+    // Lignes exactes attendues par verifierPerimetreMesures.
+    for (const l of ['statut_relecture: relu', `relecteur: ${RELECTEUR_MESURES}`, 'date_relecture: 2026-12-11']) assert.ok(c.lire(MESURE).split('\n').includes(l), l);
+    const reste = { ...apres, statut_relecture: 'brouillon' } as Record<string, unknown>;
+    delete reste.relecteur;
+    delete reste.date_relecture;
+    assert.deepEqual(reste, avant);
+    const journal = c.lire('relecture/journal.jsonl').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>);
+    assert.equal(journal.length, 1);
+    assert.equal(journal[0]?.cible, `mesure:${ID}`);
+    assert.equal(journal[0]?.action, 'marquer');
+    assert.equal(journal[0]?.relecteur, RELECTEUR_MESURES);
+    assert.equal(journal[0]?.sha256, empreinteMesure(avant));
+  });
+
+  it('un refus de marquer est noté sans arrêter les mesures suivantes', () => {
+    const vus: string[] = [];
+    const faux = ((cible: { type: string; id: string }, o: { relecteur: string; horsPerimetre: boolean; malgreNote: boolean }) => {
+      vus.push(`${cible.type}:${cible.id}:${o.relecteur}:${o.horsPerimetre}:${o.malgreNote}`);
+      return cible.id === 'essai-fictif/deux' ? 1 : 0;
+    }) as never;
+    const r = relireMesuresParAgents('/inexistant', ['essai-fictif/un', 'essai-fictif/deux', 'essai-fictif/trois'], '2026-12-11', maintenant, faux);
+    assert.deepEqual(r.relus, ['essai-fictif/un', 'essai-fictif/trois']);
+    assert.deepEqual(r.refus, ['essai-fictif/deux']);
+    assert.deepEqual(vus, ['un', 'deux', 'trois'].map((s) => `mesure:essai-fictif/${s}:${RELECTEUR_MESURES}:false:false`));
   });
 });

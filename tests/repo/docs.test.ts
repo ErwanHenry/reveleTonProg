@@ -18,6 +18,7 @@ import { MOTIFS_RENONCEMENT } from '../../scripts/lib/rapport-import.ts';
 import { CODES_ARRET, CODES_ISSUE } from '../../scripts/lib/veille/codes-auto.ts';
 import { DELAI_CI_MS, DELAI_CI_REESSAI_MS } from '../../scripts/lib/veille/auto.ts';
 import { REPRISES_MAX_PAR_PASSAGE, TENTATIVES_MAX } from '../../scripts/lib/veille/reprise-brouillons.ts';
+import { BUDGET_REVUE_MESURES_USD, REVUE_MESURES_MAX_PAR_PASSAGE, REVUE_TENTATIVES_MAX } from '../../scripts/lib/veille/revue-mesures.ts';
 import { MESSAGE_EN_COURS, MESSAGE_ETRANGER } from '../../scripts/lib/ports-e2e.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1199,6 +1200,7 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     'Retirer la clé automatique',
     'Pannes',
     'Reprise des brouillons',
+    'Revue des mesures',
     'Questions à confirmer par Erwan',
     'Règle pour les agents',
   ];
@@ -1255,6 +1257,24 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     assert.equal(REPRISES_MAX_PAR_PASSAGE, 3);
     assert.ok(sous('Pannes').includes('Reprise des brouillons'), 'renvoi depuis « Pannes »');
     assert.ok(section.includes('`réserve : statut non relu <fiche> (reprise_epuisee)`'), 'ligne de réserve absente du tableau');
+  });
+
+  it('revue des mesures (quick 261211-3o6) : demande datée, plafonds, compteurs, relecteur, conformes au code', () => {
+    const s = sous('Revue des mesures');
+    for (const x of ['2026-12-11', 'revue_epuisee', '--reprendre', '15 mesures', '3 USD', "deux agents d'IA Claude", 'à blanc', 'npm run relecture -- marquer mesure']) {
+      assert.ok(s.includes(x), `« ${x} » absent de « Revue des mesures »`);
+    }
+    for (const x of ['revue_mesures_active', '2026-12-12', 'revue des mesures désactivée', 'auto-desactive', 'échec fermé']) {
+      assert.ok(s.includes(x), `« ${x} » absent de « Revue des mesures » (interrupteur)`);
+    }
+    assert.equal(REVUE_MESURES_MAX_PAR_PASSAGE, 15);
+    assert.equal(BUDGET_REVUE_MESURES_USD, 3);
+    assert.equal(REVUE_TENTATIVES_MAX, 3);
+    assert.ok(sous('Pannes').includes('Revue des mesures'), 'renvoi depuis « Pannes »');
+    assert.ok(section.includes('`réserve : mesure non relue <mesure> (revue_epuisee)`'), 'ligne de réserve absente du tableau');
+    assert.ok(section.includes('`réserve : mesure non relue <mesure> (ecriture_refusee)`'), 'ligne de réserve ecriture_refusee absente du tableau');
+    assert.doesNotMatch(s, /[\u2013\u2014]/);
+    assert.deepEqual(motsInterdits(s, { exempterCitations: false }), []);
   });
 
   it('chaque code de l’automate figure entre backquotes dans « Codes et alertes »', () => {

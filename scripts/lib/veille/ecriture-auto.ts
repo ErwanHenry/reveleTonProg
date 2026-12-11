@@ -20,6 +20,11 @@ import type { LigneCorrespondanceAuto } from './identite.ts';
 import { estMotifRenoncement, type MotifRenoncement } from './reserves-auto.ts';
 
 export const RELECTEUR_AGENT = "l'agent d'IA Claude";
+/**
+ * Relecteur des mesures relues par les deux agents (quick 261211-3o6) : seul texte public nouveau de la revue des
+ * mesures (« Relue par … » en preview ; une mesure `relu` n'est jamais visible en production).
+ */
+export const RELECTEUR_MESURES = "deux agents d'IA Claude";
 export const NOTE_GABARIT = (date: string): string => `aucune source de programme lue au ${date} : voir urls_consultees`;
 
 const FICHIER_CORRESPONDANCES = 'data/import/correspondances.yaml';
@@ -309,4 +314,34 @@ export function relireParAgent(
     relus += 1;
   }
   return { ok: true, relus };
+}
+
+/**
+ * Revue des mesures (quick 261211-3o6) : marque `relu` chaque mesure confirmée par les deux agents, par la fonction
+ * marquer (statut_relecture, relecteur RELECTEUR_MESURES, date_relecture, une ligne `mesure:<id>` au journal). Un refus
+ * est noté et la mesure suivante est tentée : chaque marquer est atomique sur son fichier et sa ligne de journal.
+ * Aucun texte d'agent n'entre ici : seulement des identifiants, la date et une constante.
+ */
+export function relireMesuresParAgents(
+  racine: string,
+  ids: readonly string[],
+  date: string,
+  maintenant: () => Date,
+  marquerFn: typeof marquer = marquer,
+): { relus: string[]; refus: string[]; messages: string[] } {
+  const messages: string[] = [];
+  const ctx: Contexte = { racine, schemasDir: path.join(racine, 'schemas'), sortie: (l) => messages.push(l), erreur: (l) => messages.push(l), maintenant };
+  const relus: string[] = [];
+  const refus: string[] = [];
+  for (const id of ids) {
+    let code: number;
+    try {
+      code = marquerFn({ type: 'mesure', id }, { relecteur: RELECTEUR_MESURES, date, malgreNote: false, horsPerimetre: false }, { ctx });
+    } catch {
+      code = 1;
+    }
+    if (code === 0) relus.push(id);
+    else refus.push(id);
+  }
+  return { relus, refus, messages };
 }
