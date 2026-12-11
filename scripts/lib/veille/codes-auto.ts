@@ -7,7 +7,10 @@
 // n'a pas été confirmé par les deux agents après trois tentatives ; alerte unique, relecture humaine requise.
 // `revue_epuisee` (quick 261211-3o6, demande d'Erwan du 2026-12-11) : une mesure en brouillon n'a pas été confirmée
 // par les deux agents après trois tentatives ; alerte unique, relecture humaine requise. Non transitoire.
-export const CODES_ISSUE = ['publie', 'pret_a_blanc', 'rien_a_faire', 'deja_en_ligne', 'main_en_ligne', 'reprise_epuisee', 'revue_epuisee'] as const;
+// `theme_ouvert` et `theme_bloque` (quick 261211-4n4, décision d'Erwan du 2026-12-11) : un thème entièrement relu a été
+// ouvert au public par l'automate et mis en ligne ; un thème reste fermé, bloqué à vie (décision humaine requise),
+// annoncé une fois par empreinte de blocage. Ni l'un ni l'autre n'est transitoire.
+export const CODES_ISSUE = ['publie', 'pret_a_blanc', 'rien_a_faire', 'deja_en_ligne', 'main_en_ligne', 'reprise_epuisee', 'revue_epuisee', 'theme_ouvert', 'theme_bloque'] as const;
 
 // `motif_a_decider` et `date_au_mois` retirés le 2026-12-01 (quick 261201-f0h, décision d'Erwan) : un désistement ou
 // une date au mois ne s'arrêtent plus, ils deviennent des réserves (reserves-auto.ts). Un ancien état qui les porte les
