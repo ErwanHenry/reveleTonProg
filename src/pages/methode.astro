@@ -15,7 +15,7 @@ import { TOURS } from '../lib/dates-tours.ts';
 import { MESURE_SERVEUR_4G, PROFILS_4G } from '../lib/profil-4g.ts';
 
 // Date de dernière révision de cette page (à mettre à jour à chaque modification du texte).
-const REVISION = '2026-11-22';
+const REVISION = '2026-12-11';
 
 // Fail closed : une couverture illisible ne produit pas une page Méthode approximative.
 const lue = lireCouverture(couvertureBrute);
@@ -183,7 +183,7 @@ const SEV: Record<string, string> = { erreur: 'erreur', avertissement: 'avertiss
       <li>Certaines sources ne sont datées qu'au mois de leur capture.</li>
       <li>La mesure de lisibilité est un avertissement, pas un verdict.</li>
       <li>Safari, VoiceOver et NVDA n'ont pas été testés.</li>
-      <li>Les quatre versions de chaque mesure sont rédigées avec l'aide d'un outil d'intelligence artificielle (un modèle de langage). Avant publication, chaque version est comparée à la source archivée par un second agent d'intelligence artificielle, distinct du rédacteur ; les corrections sont elles-mêmes revérifiées, et l'éditeur fixe les règles de relecture et décide des cas qui lui sont soumis. Ce n'est pas une relecture humaine de chaque texte : une erreur reste possible et peut être signalée. Chaque mesure publiée indique qui l'a relue et à quelle date.</li>
+      <li>Les quatre versions de chaque mesure sont rédigées avec l'aide d'un outil d'intelligence artificielle (un modèle de langage). Des contrôles automatiques vérifient d'abord la source, les nombres et le vocabulaire. Une mesure en attente de relecture est ensuite relue automatiquement par deux agents d'intelligence artificielle, un vérificateur et un contradicteur. Chacun compare les textes à la source archivée et doit citer un passage de cette source, qui est retrouvé mot pour mot dans la copie archivée. Aucun humain ne lit chaque mesure avant sa mise en ligne. L'éditeur fixe les règles de relecture et peut retirer un thème ou une mesure. Une erreur reste possible et peut être signalée. Chaque mesure publiée indique qui l'a relue et à quelle date.</li>
       <li>La lecture croisée a été simulée par des agents, pas par de vrais lecteurs.</li>
       {heb.statut === 'prevu' && <li data-hebergeur="prevu">Cette version de test n'est pas encore en ligne.</li>}
     </ul>

@@ -228,8 +228,16 @@ export default function methode(ctx: ContexteSite): void {
       }
     });
 
-    it('PUB-03 : la page dit que chaque mesure publiée indique qui l\'a relue et à quelle date', () => {
-      assert.ok(txt(page()).includes("Chaque mesure publiée indique qui l'a relue et à quelle date."));
+    it('PUB-03 : la page dit que chaque mesure publiée indique qui l\'a relue et à quelle date, et la relecture par deux agents', () => {
+      const t = txt(page());
+      assert.ok(t.includes("Chaque mesure publiée indique qui l'a relue et à quelle date."));
+      // Quick 261211-c19 : relecture automatique par deux agents d'IA, sans lecture humaine de chaque mesure.
+      assert.ok(t.includes('un vérificateur et un contradicteur'));
+      assert.ok(t.includes('Aucun humain ne lit chaque mesure avant sa mise en ligne.'));
+      assert.ok(t.includes('peut retirer un thème ou une mesure'));
+      assert.ok(!t.includes("second agent d'intelligence artificielle"));
+      // La phrase d'écartement reste dans le RUNBOOK (« Textes publics prêts ») tant qu'Erwan ne l'a pas validée.
+      assert.ok(!t.includes('peut être laissée de côté'));
     });
 
     it('source de la page : aucun mot interdit ni nombre en dur', () => {
