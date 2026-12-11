@@ -38,4 +38,25 @@ Points par rang (4, 3, 2, 1) : **c 14**, a 10, b 10, avant 6. La page actuelle e
 
 ## Retenu
 
-Variante c, corrigée par ces retours : voir `.planning/quick/261211-dei-*`.
+Variante c, corrigée par ces retours : voir `.planning/quick/261211-dei-bloc-commandes-theme/`. Résultat du tour 2 ci-dessous.
+
+## Tour 2 : la page actuelle contre la version réalisée (2026-12-11)
+
+Même protocole : quatre agents neufs, deux captures réelles par profil (page actuelle « avant », version réalisée « après », build de production du vrai corpus), noms version-X et version-Y, ordre tiré au sort par profil (`CARTE-SECRETE-2.json`), tâches adaptées à chaque profil.
+
+| Profil | Préférée | Notes avant (envie, clarté, lecture, neutralité) | Notes après |
+|---|---|---|---|
+| Lina (téléphone) | après | 7, 6, 7, 7 | 6, 7, 7, 8 |
+| Bernard (ordinateur) | après | 6, 6, 7, 7 | 7, 7, 7, 8 |
+| Claire (ordinateur) | après | 6, 6, 6, 7 | 7, 8, 7, 8 |
+| Karim (téléphone) | après | 6, 6, 7, 7 | 7, 8, 7, 8 |
+
+La version réalisée est préférée 4 sur 4. Ce qui gagne : la ligne qui décrit le niveau coché, l'ordre avec son explication dans le même cadre, « Aller à un candidat » reconnu comme un bouton, des commandes regroupées.
+
+Défauts restants relevés par les lecteurs (non traités ici) :
+
+- « Gros caractères » reste rangé avec des niveaux de contenu (le filet de séparation aide un peu) ; seuls les niveaux cochés sont décrits.
+- Les phrases d'aide (« Ce choix s'applique… », phrase de l'ordre) sont jugées petites et pâles par Bernard : à revoir si Erwan veut les rendre plus lisibles.
+- Phrase de couverture : « position publiée » contre « programme publié », « rien de précisé » mal compris, pas de date : texte validé par Erwan, à lui de dire s'il veut le revoir.
+- Sur téléphone la hauteur avant la première carte ne baisse pas (1071 contre 1075 px) : Karim voudrait moins de préambule.
+- Hors périmètre, relevés par tous : bloc source jargonneux (empreinte d'extrait, « GitHub », « agent d'IA Claude »), césures dans les titres, cartes de hauteurs inégales.
