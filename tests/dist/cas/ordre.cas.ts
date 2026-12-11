@@ -118,16 +118,25 @@ export default function ordre(ctx: ContexteSite): void {
       });
     }
 
-    it('page thème : après p.couverture et avant le h2 « Les candidats » ; ordre statique inchangé', () => {
+    it('page thème : bloc d’ordre (contrôle caché puis les deux phrases d’aide) avant le h2 « Les candidats » ; couverture hors du lecteur ; ordre statique inchangé', () => {
       const { arbre } = page('themes/logement/index.html');
       const contenu = trouver(arbre, (n) => aClasse(n, 'lecteur-contenu'))[0] as Noeud;
       const fils = elements(contenu);
-      const iCouv = fils.findIndex((n) => n.tag === 'p' && aClasse(n, 'couverture'));
+      const iBloc = fils.findIndex((n) => aClasse(n, 'ordre-bloc'));
       const iH2 = fils.findIndex((n) => n.tag === 'h2' && norm(texte(n)) === 'Les candidats');
-      const iCtl = fils.findIndex((n) => n.attrs['data-ordre-controle'] !== undefined);
-      const iAide = fils.findIndex((n) => n.tag === 'p' && norm(texte(n)) === AIDE);
-      assert.ok(iCouv >= 0 && iH2 >= 0 && iCtl >= 0 && iAide >= 0, 'éléments présents dans .lecteur-contenu');
-      assert.ok(iCouv < iAide && iCouv < iCtl && iAide < iH2 && iCtl < iH2, 'contrôle et aide entre la couverture et le h2');
+      assert.ok(iBloc >= 0 && iH2 >= 0 && iBloc < iH2, 'le bloc d’ordre précède le h2');
+      // dans le bloc : le contrôle caché d'abord, puis la phrase d'aide, puis « demande JavaScript » (DOM = ordre de lecture)
+      const bloc = elements(fils[iBloc] as Noeud);
+      assert.deepEqual(
+        bloc.map((n) => (n.attrs['data-ordre-controle'] !== undefined ? 'controle' : aClasse(n, 'ordre-aide-sansjs') ? 'sansjs' : n.attrs.id === 'ordre-aide' ? 'aide' : n.tag)),
+        ['controle', 'aide', 'sansjs'],
+      );
+      assert.equal(norm(texte(bloc[1] as Noeud)), AIDE);
+      // la phrase de couverture n'est plus dans le lecteur : elle ouvre la rangée de repères, avant .lecteur
+      assert.equal(fils.filter((n) => aClasse(n, 'couverture')).length, 0, 'plus de couverture dans .lecteur-contenu');
+      const main = trouver(arbre, (n) => n.tag === 'main')[0] as Noeud;
+      const reperes = elements(main).find((n) => aClasse(n, 'reperes')) as Noeud;
+      assert.ok(reperes && aClasse(elements(reperes)[0] as Noeud, 'couverture'), 'p.couverture ouvre la rangée de repères');
       const cartes = trouver(arbre, (n) => n.tag === 'li' && aClasse(n, 'cellule'));
       assert.equal(norm(texte(trouver(cartes[0] as Noeud, (n) => aClasse(n, 'cellule-nom'))[0] as Noeud)), 'Élise Érard');
       assert.deepEqual(
@@ -143,8 +152,9 @@ export default function ordre(ctx: ContexteSite): void {
       const iIntro = fils.findIndex((n) => n.tag === 'p' && /^(Toutes les|Les) personnalités du jeu de données/.test(norm(texte(n))));
       const iCtl = fils.findIndex((n) => n.attrs['data-ordre-controle'] !== undefined);
       const iListe = fils.findIndex((n) => n.tag === 'ul' && n.attrs['data-ordonnable'] !== undefined);
-      assert.ok(iIntro >= 0 && iCtl >= 0 && iListe >= 0);
-      assert.ok(iIntro < iCtl && iCtl < iListe);
+      const iAide = fils.findIndex((n) => n.tag === 'p' && norm(texte(n)) === AIDE);
+      assert.ok(iIntro >= 0 && iCtl >= 0 && iListe >= 0 && iAide >= 0);
+      assert.ok(iIntro < iCtl && iCtl < iAide && iAide < iListe, 'contrôle caché, puis sa phrase d’aide, puis la liste');
       const rangs = trouver(fils[iListe] as Noeud, (n) => n.tag === 'li' && n.attrs['data-rang'] !== undefined).map((l) => Number(l.attrs['data-rang']));
       assert.deepEqual(rangs, [...rangs].sort((a, b) => a - b));
       assert.equal(rangs[0], 0);

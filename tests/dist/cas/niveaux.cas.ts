@@ -122,10 +122,12 @@ export default function niveaux(ctx: ContexteSite): void {
   });
 
   describe('« Ce qui me concerne » et rappel', () => {
-    it('premier élément de .lecteur-contenu, thèmes prioritaires publiés seulement', () => {
+    it('page thème : juste après le bloc de commandes (fente `commandes`) dans .lecteur-contenu, thèmes prioritaires publiés seulement', () => {
       const { arbre } = page('themes/logement/index.html');
       const contenu = trouver(arbre, (n) => aClasse(n, 'lecteur-contenu'))[0] as Noeud;
-      const premier = elements(contenu)[0] as Noeud;
+      const fils = elements(contenu);
+      assert.ok(aClasse(fils[0] as Noeud, 'ordre-bloc'), 'les commandes (ordre) précèdent « Ce qui me concerne » : le DOM suit la barre');
+      const premier = fils[1] as Noeud;
       assert.equal(premier.tag, 'section');
       assert.ok(aClasse(premier, 'concerne-aine'));
       const h2 = trouver(premier, (n) => n.tag === 'h2')[0] as Noeud;
@@ -148,7 +150,8 @@ export default function niveaux(ctx: ContexteSite): void {
 
     it('sur la page climat, le lien vers logement n’est pas la page affichée', () => {
       const { arbre } = page('themes/climat/index.html');
-      const premier = elements(trouver(arbre, (n) => aClasse(n, 'lecteur-contenu'))[0] as Noeud)[0] as Noeud;
+      const premier = elements(trouver(arbre, (n) => aClasse(n, 'lecteur-contenu'))[0] as Noeud)[1] as Noeud;
+      assert.ok(aClasse(premier, 'concerne-aine'));
       const liens = trouver(premier, (n) => n.tag === 'a');
       assert.equal(liens.length, 1);
       assert.equal((liens[0] as Noeud).attrs.href, '/themes/logement/');
