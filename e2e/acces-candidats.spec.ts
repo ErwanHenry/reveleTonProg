@@ -44,6 +44,24 @@ test.describe('acces candidats 09.1 : liste en tête de la page d’un thème', 
     expect(Math.min(...gros)).toBeGreaterThanOrEqual(48);
   });
 
+  test('375 px : noms de la grille, liens « autres mesures » et fil d’Ariane de 44 px au moins (quick 261211-tc4)', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(theme.url);
+    await page.addStyleTag({ content: POLICE_LARGE });
+    const hauteurs = async (): Promise<number[]> =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('.cellule-nom a, .cellule-pied a, .fil a')]
+          .map((e) => e.getBoundingClientRect().height)
+          .filter((h) => h > 0),
+      );
+    const normal = await hauteurs();
+    expect(normal.length).toBeGreaterThan(2);
+    expect(Math.min(...normal)).toBeGreaterThanOrEqual(44);
+    await page.locator('#niv-aine').check();
+    const gros = await hauteurs();
+    expect(Math.min(...gros)).toBeGreaterThanOrEqual(48);
+  });
+
   test('un lien mène à la carte du candidat', async ({ page }) => {
     await sauter(page);
   });

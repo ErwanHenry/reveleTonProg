@@ -66,6 +66,12 @@ describe('lanceur de la veille', () => {
     assert.match(t, /^until \/usr\/bin\/curl --silent --head --max-time 5 --output \/dev\/null https:\/\/github\.com; do$/m);
     assert.match(t, /if \[ "\$ESSAI" -ge 30 \]; then echo "[^"]+"; break; fi/);
     assert.ok(t.indexOf('until /usr/bin/curl') < t.indexOf('fetch --quiet origin'), "l'attente précède le fetch");
+    // Attente d'un Mac calme (charge 5 min sous 10, aucun pytest), bornée à 2 h, après le réseau et avant le fetch.
+    assert.match(t, /^while \[ "\$CALME" -lt 120 \]; do$/m);
+    assert.match(t, /\/usr\/sbin\/sysctl -n vm\.loadavg \| \/usr\/bin\/awk '\{print int\(\$3\)\}'/);
+    assert.match(t, /if \[ "\$CHARGE" -lt 10 \] && ! \/usr\/bin\/pgrep -f pytest >\/dev\/null 2>&1; then break; fi/);
+    assert.ok(t.indexOf('https://github.com') < t.indexOf('while [ "$CALME"'), "le réseau d'abord");
+    assert.ok(t.indexOf('while [ "$CALME"') < t.indexOf('fetch --quiet origin'), "l'attente du calme précède le fetch");
     assert.doesNotMatch(t, /push|telegram|hc-ping|security /i);
     assert.equal(cheminLanceur(P.dossier), `${P.dossier}/lancer.sh`);
   });

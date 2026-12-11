@@ -444,6 +444,29 @@ main:has(> .lecteur > .niveaux #niv-aine:checked) details.acces-candidats :is(a,
   font-size: var(--t-label);
 }
 
+/* Cibles tactiles de 44 px (quick 261211-tc4) : nom du candidat dans la grille d'un thème, lien « autres mesures »
+   et fil d'Ariane, 19 à 25 px de haut jusque-là. Le lien du pied de page est dans une phrase : inchangé.
+   48 px en « Gros caractères » (la règle de niveaux.css couvre les liens de .lecteur, celle-ci le fil d'Ariane).
+   Seulement sur écran tactile ou étroit : la mise en page d'un grand écran à la souris ne change pas. */
+@media (pointer: coarse), (max-width: 37.4375em) {
+  .cellule-nom a,
+  .cellule-pied a,
+  .fil a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .fil li {
+    display: flex;
+    align-items: center;
+  }
+
+  main:has(> .lecteur > .niveaux #niv-aine:checked) .fil a {
+    min-height: 3rem;
+  }
+}
+
 /* Pictogramme neutre, identique pour tous les candidats (dessiné en CSS) */
 .picto {
   /* Vignette à initiales identique pour tous (P-08, règle 4) : même forme, même couleur, décorative. */

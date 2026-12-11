@@ -122,6 +122,8 @@ None yet.
 | 261208-r7t | Le journal de la veille dit la raison d'un refus de déploiement (deux dernières lignes de deploy:auto avant resultat=) | 2026-12-08 | à fusionner | [261208-r7t-journal-raison-refus-deploiement](./quick/261208-r7t-journal-raison-refus-deploiement/) |
 | 261208-w9d | La build de déploiement accepte une racine qui est un worktree lié (cause des deploiement_refuse de l'automate le 2026-12-08) | 2026-12-08 | à fusionner | [261208-w9d-build-deploiement-worktree-lie](./quick/261208-w9d-build-deploiement-worktree-lie/) |
 | 261208-p5s | Les agents citent une phrase entière, sans aucun point de suspension (la reprise de Chevé a contourné [...] par […]) | 2026-12-08 | à fusionner | [261208-p5s-citation-une-phrase-entiere](./quick/261208-p5s-citation-une-phrase-entiere/) |
+| 261211-k3m | Le lanceur attend un Mac calme (charge 5 min sous 10, aucun pytest, 2 h au plus) avant le fetch ; Mac éveillé sur secteur pour 8 h et 19 h | 2026-12-11 | à fusionner | [261211-k3m-lanceur-attend-un-mac-calme](./quick/261211-k3m-lanceur-attend-un-mac-calme/) |
+| 261211-tc4 | Cibles tactiles de 44 px : noms de la grille d'un thème, liens « autres mesures » et fil d'Ariane (écran tactile ou étroit) | 2026-12-11 | à fusionner | [261211-tc4-cibles-tactiles-44px](./quick/261211-tc4-cibles-tactiles-44px/) |
 
 ## Deferred Items
 
