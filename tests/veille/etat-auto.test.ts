@@ -94,6 +94,19 @@ describe('état de l\'automate', () => {
     assert.deepEqual(lireEtatAuto(d).reprisesBrouillons, reprises);
     assert.ok(lignesEtatAuto({ ...ETAT_AUTO_VIDE, reprisesBrouillons: reprises }).includes("Brouillons de l'automate en reprise : 2, dont 1 épuisé(s)"));
   });
+  it('revue des mesures (quick 261211-3o6) : ancien fichier lu [], aller-retour, ligne d’affichage', () => {
+    const d = tmp();
+    assert.deepEqual(ETAT_AUTO_VIDE.revuesMesures, []);
+    writeFileSync(cheminEtatAuto(d), JSON.stringify({ version: 1, phase: 'repos' }));
+    assert.deepEqual(lireEtatAuto(d).revuesMesures, []);
+    const revues = [
+      { mesure: 'essai-fictif/guichet-essai', empreinte: 'a'.repeat(64), tentatives: 1 },
+      { mesure: 'essai-fictif/autre-essai', empreinte: 'b'.repeat(64), tentatives: 3 },
+    ];
+    ecrireEtatAuto(d, { ...ETAT_AUTO_VIDE, revuesMesures: revues });
+    assert.deepEqual(lireEtatAuto(d).revuesMesures, revues);
+    assert.ok(lignesEtatAuto({ ...ETAT_AUTO_VIDE, revuesMesures: revues }).includes('Mesures en revue par les agents : 2, dont 1 épuisée(s)'));
+  });
   it('lignes sans secret ni chemin de configuration', () => {
     const t = lignesEtatAuto({ ...ETAT_AUTO_VIDE, sha: 'c'.repeat(40), boite: ['a', 'b'] }).join('\n');
     assert.match(t, /cccccccccccc/);

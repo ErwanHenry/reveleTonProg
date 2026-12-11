@@ -16,6 +16,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { lireFichierCles, ErreurConfigLocale } from '../config-locale.ts';
 import { envDeBase, type Lanceur } from '../processus.ts';
+import { sansMarqueurs } from '../../../src/lib/content-core/rules/text/normalize.ts';
 import { MOTIFS_RENONCEMENT } from '../rapport-import.ts';
 import { TEXTE_MAX } from './sources-texte.ts';
 
@@ -224,6 +225,19 @@ export function positionsNom(texte: string, noms: readonly string[]): number[] {
 /** Vrai si le nom de famille figure, en mots entiers, dans le texte de la source (WR-04). */
 export function nomDansTexte(nom: string, texte: string): boolean {
   return positionsNom(texte.normalize('NFC'), [nom]).length > 0;
+}
+
+/** Marques d'ellipse d'une citation (mêmes formes que verbatim.ts : a […] b, a (...) b, a … b, a ... b). */
+const ELLIPSE = /\s*(?:[[(]\s*(?:…|\.{3})\s*[\])]|…|\.{3})\s*/u;
+
+/**
+ * Noms des extraits d'une mesure (quick 261211-3o6) : le texte_source entier (marqueurs de glossaire résolus) et, s'il
+ * contient des ellipses, chacun de ses fragments. Les extraits d'une archive longue sont pris autour de ces passages.
+ */
+export function nomsExtraitsMesure(texteSource: string): string[] {
+  const entier = sansMarqueurs(texteSource).normalize('NFC').trim();
+  const morceaux = entier.split(ELLIPSE).map((f) => f.trim()).filter((f) => /[\p{L}\p{N}]/u.test(f));
+  return [entier, ...(morceaux.length > 1 ? morceaux : [])].filter((n) => n !== '');
 }
 
 /** Séparateur de deux extraits d'une même source dans le bloc non fiable. */
