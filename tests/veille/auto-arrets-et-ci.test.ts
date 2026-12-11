@@ -15,7 +15,7 @@ import { cheminsLocaux } from '../../scripts/lib/deploiement/config.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
 import { FICHE_FICTIVE, ligneFictive, sortieAgent } from '../helpers/monde-auto.ts';
 import type { JeuAmont, MondeAuto } from '../helpers/monde-auto.ts';
-import { git, PHRASE, URL_S, URL_C, texte, CONFIRME } from '../helpers/passage-auto.ts';
+import { git, PHRASE, URL_S, URL_C, CONFIRME } from '../helpers/passage-auto.ts';
 import { TEXTES, nouvelle, fictive, changerStatut, relecturesStatut, URL_D, motif, monde, arret, enregistrerGardeDepot } from '../helpers/preparation-auto.ts';
 import { REPO_ROOT } from '../helpers/validate-yaml.ts';
 import { texteAlerteAuto } from '../../scripts/lib/veille/alertes-auto.ts';

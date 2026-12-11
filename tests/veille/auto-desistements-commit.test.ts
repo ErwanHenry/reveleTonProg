@@ -12,7 +12,7 @@ import { ajouterMotif } from '../../scripts/lib/veille/decider.ts';
 import { SCHEMA_MOTIF } from '../../scripts/lib/veille/agent-claude.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
 import { ARCHIVE_FICTIVE, CASES_SANTE, MESURE_FICTIVE, SOURCE_FICTIVE, ajouterMesurePublieeFictive, FICHE_FICTIVE, FICTIF, JETON_AGENT_SENTINELLE, sortieAgent } from '../helpers/monde-auto.ts';
-import { git, PHRASE, URL_C, NOMS_PAGE, texte, CONFIRME } from '../helpers/passage-auto.ts';
+import { git, PHRASE, URL_C, NOMS_PAGE, CONFIRME } from '../helpers/passage-auto.ts';
 import { TEXTES, nouvelle, fictive, changerStatut, dernierStatut, relecturesStatut, ligneTable, DETAIL, desistement, motif, monde, nomsAppels, sansWorktreeNiCommit, arret, enregistrerGardeDepot } from '../helpers/preparation-auto.ts';
 
 enregistrerGardeDepot();

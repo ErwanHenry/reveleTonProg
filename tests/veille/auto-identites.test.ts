@@ -9,8 +9,8 @@ import path from 'node:path';
 import { preparerPassage } from '../../scripts/lib/veille/auto.ts';
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
 import { JETON_AGENT_SENTINELLE, sortieAgent } from '../helpers/monde-auto.ts';
-import { PHRASE, URL_S, URL_C, texte, CONFIRME } from '../helpers/passage-auto.ts';
-import { TEXTES, nouvelle, dernierStatut, DETAIL, monde, arret, enregistrerGardeDepot } from '../helpers/preparation-auto.ts';
+import { PHRASE, URL_S, URL_C, CONFIRME } from '../helpers/passage-auto.ts';
+import { TEXTES, nouvelle, dernierStatut, monde, arret, enregistrerGardeDepot } from '../helpers/preparation-auto.ts';
 
 enregistrerGardeDepot();
 
