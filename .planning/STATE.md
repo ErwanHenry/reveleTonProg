@@ -126,6 +126,7 @@ None yet.
 | 261211-tc4 | Cibles tactiles de 44 px : noms de la grille d'un thème, liens « autres mesures » et fil d'Ariane (écran tactile ou étroit) | 2026-12-11 | à fusionner | [261211-tc4-cibles-tactiles-44px](./quick/261211-tc4-cibles-tactiles-44px/) |
 | 261211-3qg | Recherche de thème ou de candidat sur le site public (champ sur l'accueil, /candidats/ et /themes/, index en HTML, repli sans JS, rien mémorisé ni envoyé) | 2026-12-11 | 6bf58e2 | [261211-3qg-recherche-theme-candidat](./quick/261211-3qg-recherche-theme-candidat/) |
 | 261211-dei | Bloc de commandes de la page thème plus lisible (barre unique niveau et ordre, descriptions des niveaux, « Aller à un candidat » en bouton ; variante c du test A/B, décision d'Erwan du 2026-12-12) | 2026-12-11 | 8311373 | [261211-dei-bloc-commandes-theme](./quick/261211-dei-bloc-commandes-theme/) |
+| 261211-g6z | Découpage de tests/veille/auto-passage.test.ts en 5 fichiers de durée équilibrée (77 tests, mêmes noms) pour que l'étape test de ci:local repasse sous sa limite | 2026-12-11 | ef730e3 | [261211-g6z-decoupage-de-auto-passage](./quick/261211-g6z-decoupage-de-auto-passage/) |
 
 ## Deferred Items
 
