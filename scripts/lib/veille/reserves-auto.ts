@@ -10,6 +10,7 @@
 import { MOTIFS_RENONCEMENT } from '../rapport-import.ts';
 import { statutRetenu } from '../../../src/lib/content-core/rules/equite.ts';
 import { ID_CANDIDAT } from './identite.ts';
+import { ID_MESURE } from './revue-mesures.ts';
 
 export type MotifRenoncement = (typeof MOTIFS_RENONCEMENT)[number];
 
@@ -17,7 +18,9 @@ export type ReserveAuto =
   | { genre: 'motif'; fiche: string; motif: MotifRenoncement; origine: 'agents' | 'defaut' }
   | { genre: 'statut_non_relu'; fiche: string; raison: 'doute_agent' | 'date_au_mois' | 'reprise_epuisee' }
   | { genre: 'identite_repli'; fiche: string }
-  | { genre: 'mesures_retirees'; fiche: string; nombre: number };
+  | { genre: 'mesures_retirees'; fiche: string; nombre: number }
+  /** Quick 261211-3o6 : mesure laissée en brouillon par la revue des agents ; `mesure` commence par `<fiche>/`. */
+  | { genre: 'mesure_non_relue'; fiche: string; mesure: string; raison: 'revue_epuisee' | 'ecriture_refusee' };
 
 export const RESERVES_MAX = 50;
 
@@ -27,6 +30,12 @@ export const NOMBRE_MESURES_MAX = 999;
 /** Raisons fermées d'un statut laissé non relu (constantes : l'orchestrateur ne porte aucun ancien code d'arrêt). */
 // `reprise_epuisee` (quick 261208-gbf) : brouillon de l'automate non confirmé par les deux agents après trois tentatives.
 export const RAISON_NON_RELU = { doute: 'doute_agent', dateAuMois: 'date_au_mois', repriseEpuisee: 'reprise_epuisee' } as const;
+
+/**
+ * Raisons fermées d'une mesure laissée en brouillon par la revue des agents (quick 261211-3o6) : `revue_epuisee`, non
+ * confirmée par les deux agents après trois tentatives ; `ecriture_refusee`, confirmée mais refusée par marquer.
+ */
+export const RAISON_MESURE = { revueEpuisee: 'revue_epuisee', ecritureRefusee: 'ecriture_refusee' } as const;
 
 export const estMotifRenoncement = (v: unknown): v is MotifRenoncement => typeof v === 'string' && (MOTIFS_RENONCEMENT as readonly string[]).includes(v);
 
@@ -60,6 +69,8 @@ export function ligneReserve(r: ReserveAuto): string {
       return `identité par repli ${r.fiche}`;
     case 'mesures_retirees':
       return `mesures retirées des thèmes ${r.fiche} : ${r.nombre}`;
+    case 'mesure_non_relue':
+      return `mesure non relue ${r.mesure} (${r.raison})`;
   }
 }
 
@@ -93,6 +104,12 @@ function lireReserve(v: unknown): ReserveAuto | null {
     const n = o.nombre;
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > NOMBRE_MESURES_MAX) return null;
     return { genre: 'mesures_retirees', fiche, nombre: n };
+  }
+  if (o.genre === 'mesure_non_relue') {
+    if (!clesExactes(o, ['genre', 'fiche', 'mesure', 'raison'])) return null;
+    if (typeof o.mesure !== 'string' || !ID_MESURE.test(o.mesure) || !o.mesure.startsWith(`${fiche}/`)) return null;
+    if (o.raison !== 'revue_epuisee' && o.raison !== 'ecriture_refusee') return null;
+    return { genre: 'mesure_non_relue', fiche, mesure: o.mesure, raison: o.raison };
   }
   return null;
 }

@@ -18,6 +18,7 @@ export const LIBELLES: Record<CodeAuto, string> = {
   deja_en_ligne: 'le commit poussé a déjà été mis en ligne par un autre déploiement',
   main_en_ligne: 'main mise en ligne (tête de main vérifiée par ci:local)',
   reprise_epuisee: "statut laissé en brouillon par l'automate : non confirmé par les deux agents après trois tentatives, relecture humaine requise",
+  revue_epuisee: 'mesure laissée en brouillon : non confirmée par les deux agents après trois tentatives, relecture humaine requise',
   gel: "gel en cours : passage à blanc seulement, rien n'est publié",
   main_non_deploye: "version en ligne inconnue ou hors de la lignée de main : l'automate ne la remplace pas sans examen",
   garde_volume: 'le nombre de changements dépasse le plafond de sécurité : relecture humaine requise',

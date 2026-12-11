@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ligneRelectureAutorisee, verifierPerimetre, verifierPerimetreReprise } from '../../scripts/lib/veille/perimetre-ecriture.ts';
+import { ligneRelectureAutorisee, ligneRelectureMesureAutorisee, verifierPerimetre, verifierPerimetreMesures, verifierPerimetreReprise } from '../../scripts/lib/veille/perimetre-ecriture.ts';
 import { ajouterMotif, ecartCorrespondancesAutorise } from '../../scripts/lib/veille/decider.ts';
 import type { Executer } from '../../scripts/lib/veille/alertes.ts';
 
@@ -374,5 +374,98 @@ site_officiel: https://exemple.invalid/
     const r = reprise(`${relue()}texte_source: "SECRETXYZ"\n`);
     assert.ok(r.includes('texte_source') && r.includes('reprise'));
     assert.ok(!JSON.stringify(verifierPerimetreReprise(racine, executer, ['essai-un'])).includes('SECRETXYZ'));
+  });
+});
+
+describe('verifierPerimetreMesures (quick 261211-3o6)', () => {
+  const DEUX = "deux agents d'IA Claude";
+  const ID = 'essai-fictif/guichet-essai';
+  const CHEMIN = `src/content/mesures/${ID}.yaml`;
+  const MESURE = `version_schema: 1
+id: ${ID}
+candidat: essai-fictif
+theme: sante
+titre: Guichet fictif
+texte_source: Nous ouvrirons un guichet fictif dans chaque ville de test.
+source: source-fictive
+redactions:
+  resume: Résumé fictif.
+statut_relecture: brouillon
+`;
+  const relue = (relecteur = DEUX, m = MESURE): string =>
+    m.replace('statut_relecture: brouillon\n', `statut_relecture: relu\nrelecteur: ${relecteur}\ndate_relecture: 2026-12-11\n`);
+  const ligne = (cible = `mesure:${ID}`, relecteur = DEUX, action = 'marquer'): string =>
+    JSON.stringify({ horodatage: '2026-12-11T10:00:00.000Z', action, cible, relecteur, date: '2026-12-11', sha256: 'b'.repeat(64) });
+  const JOURNAL = `${BASE['relecture/journal.jsonl']}${ligne()}\n`;
+  const poser = (m = MESURE): void => {
+    ecrire(CHEMIN, m);
+    indexer(CHEMIN);
+    git('commit', '-q', '-m', 'mesure jouette');
+  };
+  const revue = (m: string, journal = JOURNAL, ids: readonly string[] = [ID]): string[] => {
+    ecrire(CHEMIN, m);
+    ecrire('relecture/journal.jsonl', journal);
+    indexer(CHEMIN, 'relecture/journal.jsonl');
+    const r = verifierPerimetreMesures(racine, executer, ids);
+    return r.ok ? [] : [...new Set(r.raisons.map((x) => x.raison))];
+  };
+
+  it('accepte exactement les trois lignes et une ligne de journal par mesure', () => {
+    poser();
+    assert.deepEqual(revue(relue()), []);
+    assert.equal(ligneRelectureMesureAutorisee(ligne()), true);
+  });
+  for (const [nom, m] of [
+    ['relecteur différent', relue("l'agent d'IA Claude")],
+    ['titre modifié', relue().replace('titre: Guichet fictif', 'titre: Guichet fictif bis')],
+    ['résumé modifié', relue().replace('resume: Résumé fictif.', 'resume: Résumé fictif modifié.')],
+    ['id interne différent du chemin', relue(DEUX, MESURE.replace(`id: ${ID}`, 'id: essai-fictif/autre-essai'))],
+    ['mesure laissée en brouillon avec un autre champ', MESURE.replace('theme: sante', 'theme: travail')],
+  ] as const) {
+    it(`refuse : ${nom}`, () => {
+      poser();
+      assert.deepEqual(revue(m), ['revue_mesures']);
+    });
+  }
+  it('refuse : texte_source touché (raison texte_source)', () => {
+    poser();
+    const r = revue(relue().replace('chaque ville de test', 'chaque ville'));
+    assert.ok(r.includes('texte_source') && r.includes('revue_mesures'));
+  });
+  it('refuse : statut avant différent de brouillon', () => {
+    poser(MESURE.replace('statut_relecture: brouillon', 'statut_relecture: relu\nrelecteur: Test\ndate_relecture: 2026-12-01'));
+    assert.deepEqual(revue(relue().replace('relecteur: Test\n', '')), ['revue_mesures']);
+  });
+  it('refuse : mesure non ciblée, fichier hors src/content/mesures', () => {
+    poser();
+    assert.deepEqual(revue(relue(), JOURNAL, ['essai-fictif/autre-essai']), ['revue_mesures']);
+    git('reset', '-q', '--hard');
+    ecrire('src/content/candidats/a.yaml', 'id: a-b\nnom: X\n');
+    indexer('src/content/candidats/a.yaml');
+    assert.deepEqual(revue(relue()), ['revue_mesures']);
+  });
+  for (const [nom, journal] of [
+    ['ligne en double', `${JOURNAL}${ligne()}\n`],
+    ['ligne d\'une autre cible', `${BASE['relecture/journal.jsonl']}${ligne('mesure:essai-fictif/autre-essai')}\n`],
+    ['ligne d\'un statut', `${BASE['relecture/journal.jsonl']}${ligne('statut:essai-fictif')}\n`],
+    ['autre relecteur', `${BASE['relecture/journal.jsonl']}${ligne(`mesure:${ID}`, 'Erwan Henry')}\n`],
+    ['autre action', `${BASE['relecture/journal.jsonl']}${ligne(`mesure:${ID}`, DEUX, 'retirer')}\n`],
+    ['ligne retirée', `${ligne()}\n`],
+    ['aucune ligne', BASE['relecture/journal.jsonl'] as string],
+  ] as const) {
+    it(`refuse au journal : ${nom}`, () => {
+      poser();
+      assert.deepEqual(revue(relue(), journal), ['revue_mesures']);
+    });
+  }
+  it('refuse : suppression (raison suppression)', () => {
+    poser();
+    rmSync(path.join(racine, 'src/content/mesures/a/x.yaml'));
+    indexer('src/content/mesures/a/x.yaml');
+    assert.ok(revue(relue()).includes('suppression'));
+  });
+  it('ligneRelectureAutorisee refuse toujours une ligne mesure: (garde de l\'import inchangée)', () => {
+    assert.equal(ligneRelectureAutorisee(ligne()), false);
+    assert.equal(ligneRelectureAutorisee(ligne(`mesure:${ID}`, AGENT)), false);
   });
 });

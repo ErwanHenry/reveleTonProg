@@ -12,8 +12,9 @@ import { motsInterdits } from '../../../src/lib/content-core/rules/text/forbidde
 import { lireYamlPlafonne } from '../../../src/lib/content-core/yaml-plafonne.ts';
 import type { Executer } from './alertes.ts';
 import { ecartCorrespondancesAutorise } from './decider.ts';
-import { RELECTEUR_AGENT } from './ecriture-auto.ts';
+import { RELECTEUR_AGENT, RELECTEUR_MESURES } from './ecriture-auto.ts';
 import { ID_CANDIDAT } from './identite.ts';
+import { ID_MESURE } from './revue-mesures.ts';
 
 export const CHEMINS_AUTORISES = [
   'data/import/',
@@ -29,7 +30,19 @@ export const CHEMINS_AUTORISES = [
 /** Fichiers dont les lignes ajoutées viennent des gabarits du code (le texte amont de data/import/ reste tel quel). */
 export const FICHIERS_GABARITS = ['data/couverture-themes.yaml', 'src/content/couverture/', 'data/import/correspondances.yaml'] as const;
 
-export type RaisonPerimetre = 'hors_liste' | 'archives' | 'mesures' | 'sources' | 'texte_source' | 'correspondances_existantes' | 'tiret' | 'mot_interdit' | 'suppression' | 'relecture' | 'reprise';
+export type RaisonPerimetre =
+  | 'hors_liste'
+  | 'archives'
+  | 'mesures'
+  | 'sources'
+  | 'texte_source'
+  | 'correspondances_existantes'
+  | 'tiret'
+  | 'mot_interdit'
+  | 'suppression'
+  | 'relecture'
+  | 'reprise'
+  | 'revue_mesures';
 
 const CORRESPONDANCES = 'data/import/correspondances.yaml';
 /** Seul fichier écrit par l'automate sous relecture/ (WR-06, revue 10.3) ; tout autre fichier du dossier est hors liste. */
@@ -40,7 +53,8 @@ const THEME = /^[a-z][a-z0-9-]*$/;
  * Vrai si une ligne ajoutée au journal de relecture est une relecture que l'automate a le droit d'écrire : action
  * `marquer`, cible `statut:<id>` ou `case:<thème>/<id>`, relecteur « l'agent d'IA Claude ». Une relecture de mesure
  * (`mesure:…`), un autre relecteur ou une ligne illisible sont refusés : les textes de mesures restent relus par Erwan
- * (D-01), même si l'orchestrateur appelait `marquer` par erreur.
+ * (D-01), même si l'orchestrateur appelait `marquer` par erreur. Cette garde est celle de l'import et refuse toujours
+ * `mesure:` ; la revue des mesures par les agents (quick 261211-3o6) a sa propre garde, verifierPerimetreMesures.
  */
 export function ligneRelectureAutorisee(ligne: string): boolean {
   let o: unknown;
@@ -251,4 +265,145 @@ function lignesRepriseAutorisees(ajoutees: readonly string[], retirees: readonly
     pris.add(k);
   }
   return pris.has(0);
+}
+
+// ---- Revue des mesures (quick 261211-3o6) ----
+
+const FICHIER_MESURE = /^src\/content\/mesures\/([^/]+)\/([^/]+)\.yaml$/;
+const LIGNE_BROUILLON_MESURE = 'statut_relecture: brouillon';
+const AJOUTS_MESURE: ((l: string) => boolean)[] = [
+  (l) => l === 'statut_relecture: relu',
+  (l) => l === `relecteur: ${RELECTEUR_MESURES}`,
+  (l) => /^date_relecture: \d{4}-\d{2}-\d{2}$/.test(l),
+];
+
+/** Id de la mesure d'une ligne de journal écrite par la revue des mesures, ou null si la ligne n'en est pas une. */
+function mesureDeLigne(ligne: string): string | null {
+  let o: unknown;
+  try {
+    o = JSON.parse(ligne);
+  } catch {
+    return null;
+  }
+  const r = objet(o);
+  if (r === null) return null;
+  if (r.action !== 'marquer' || r.relecteur !== RELECTEUR_MESURES || typeof r.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(r.sha256)) return null;
+  const m = typeof r.cible === 'string' ? /^mesure:(.+)$/.exec(r.cible) : null;
+  const id = m?.[1];
+  return id !== undefined && ID_MESURE.test(id) ? id : null;
+}
+
+/** Vrai si une ligne ajoutée au journal est une relecture de mesure par les deux agents (action marquer, empreinte). */
+export const ligneRelectureMesureAutorisee = (ligne: string): boolean => mesureDeLigne(ligne) !== null;
+
+/**
+ * Quick 261211-3o6 : garde du commit de la revue des mesures, plus étroite que verifierPerimetre (inchangée, qui refuse
+ * toute mesure). Seules modifications admises : pour chaque mesure ciblée, `statut_relecture` passe de `brouillon` à
+ * `relu` avec relecteur « deux agents d'IA Claude » et date_relecture au jour, rien d'autre (comparaison structurelle
+ * HEAD contre index, puis contrôle ligne à ligne) ; au journal de relecture, exactement une ligne `mesure:<id>` par
+ * mesure modifiée. Tout le reste : `revue_mesures` (`suppression` pour D ou R). Les raisons citent des chemins, jamais
+ * le contenu des lignes.
+ */
+export function verifierPerimetreMesures(racine: string, executer: Executer, ids: readonly string[]): { ok: true } | { ok: false; raisons: { raison: RaisonPerimetre; fichier: string }[] } {
+  const raisons: { raison: RaisonPerimetre; fichier: string }[] = [];
+  const noter = (raison: RaisonPerimetre, fichier: string): void => {
+    if (!raisons.some((r) => r.raison === raison && r.fichier === fichier)) raisons.push({ raison, fichier });
+  };
+  const git = (args: string[]): { ok: boolean; stdout: string } => {
+    const r = executer('git', args, { cwd: racine, timeoutMs: 60_000 });
+    return { ok: r.status === 0, stdout: r.stdout };
+  };
+  const cibles = new Set(ids.filter((id) => ID_MESURE.test(id)));
+  if (cibles.size !== ids.length) noter('revue_mesures', '(mesures ciblées invalides)');
+
+  const liste = git(['diff', '--cached', '--no-renames', '--name-status', '-z']);
+  if (!liste.ok) return { ok: false, raisons: [{ raison: 'revue_mesures', fichier: '(diff indexé illisible)' }] };
+  const parts = liste.stdout.split('\0').filter((p) => p !== '');
+  const modifiees: string[] = [];
+  let journal = false;
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const statut = parts[i] as string;
+    const fichier = parts[i + 1] as string;
+    const d = git(['diff', '--cached', '-U0', '--no-color', '--', fichier]);
+    if (!d.ok) noter('revue_mesures', fichier);
+    const ajoutees: string[] = [];
+    const retirees: string[] = [];
+    for (const ligne of d.ok ? d.stdout.split('\n') : []) {
+      if (ligne.startsWith('+++') || ligne.startsWith('---')) continue;
+      if (ligne[0] === '+') ajoutees.push(ligne.slice(1));
+      else if (ligne[0] === '-') retirees.push(ligne.slice(1));
+    }
+    // Règle texte_source de verifierPerimetre, reprise telle quelle.
+    if ([...ajoutees, ...retirees].some((l) => /\btexte_source:/.test(l))) noter('texte_source', fichier);
+    if (statut.startsWith('D') || statut.startsWith('R')) {
+      noter('suppression', fichier);
+      continue;
+    }
+    if (statut !== 'M') {
+      noter('revue_mesures', fichier);
+      continue;
+    }
+    if (fichier === JOURNAL_RELECTURE) {
+      journal = true;
+      continue;
+    }
+    const m = FICHIER_MESURE.exec(fichier);
+    const id = m === null ? undefined : `${m[1]}/${m[2]}`;
+    if (id === undefined || !cibles.has(id)) {
+      noter('revue_mesures', fichier);
+      continue;
+    }
+    modifiees.push(id);
+    if (!mesureRevueAutorisee(git, fichier, id) || !lignesMesureAutorisees(ajoutees, retirees)) noter('revue_mesures', fichier);
+  }
+
+  // Journal : aucune ligne retirée, une ligne `mesure:<id>` des deux agents par mesure modifiée, rien d'autre.
+  if (journal || modifiees.length > 0) {
+    const d = journal ? git(['diff', '--cached', '-U0', '--no-color', '--', JOURNAL_RELECTURE]) : { ok: true, stdout: '' };
+    if (!d.ok) noter('revue_mesures', JOURNAL_RELECTURE);
+    const vus = new Map<string, number>();
+    for (const ligne of d.stdout.split('\n')) {
+      if (ligne.startsWith('+++') || ligne.startsWith('---')) continue;
+      if (ligne[0] === '-') noter('revue_mesures', JOURNAL_RELECTURE);
+      if (ligne[0] !== '+') continue;
+      const id = mesureDeLigne(ligne.slice(1));
+      if (id === null || !modifiees.includes(id)) noter('revue_mesures', JOURNAL_RELECTURE);
+      else vus.set(id, (vus.get(id) ?? 0) + 1);
+    }
+    if (modifiees.some((id) => vus.get(id) !== 1)) noter('revue_mesures', JOURNAL_RELECTURE);
+  }
+  return raisons.length === 0 ? { ok: true } : { ok: false, raisons };
+}
+
+function mesureRevueAutorisee(git: (args: string[]) => { ok: boolean; stdout: string }, fichier: string, id: string): boolean {
+  const tete = git(['show', `HEAD:${fichier}`]);
+  const index = git(['show', `:${fichier}`]);
+  if (!tete.ok || !index.ok) return false;
+  let avant: Record<string, unknown>;
+  let apres: Record<string, unknown>;
+  try {
+    avant = lireYamlPlafonne(tete.stdout, fichier);
+    apres = lireYamlPlafonne(index.stdout, fichier);
+  } catch {
+    return false;
+  }
+  if (avant.id !== id || apres.id !== id) return false;
+  if (avant.statut_relecture !== 'brouillon' || Object.hasOwn(avant, 'relecteur') || Object.hasOwn(avant, 'date_relecture')) return false;
+  if (apres.statut_relecture !== 'relu' || apres.relecteur !== RELECTEUR_MESURES || typeof apres.date_relecture !== 'string' || !JOUR.test(apres.date_relecture)) return false;
+  const reste: Record<string, unknown> = { ...apres, statut_relecture: 'brouillon' };
+  delete reste.relecteur;
+  delete reste.date_relecture;
+  return isDeepStrictEqual(reste, avant);
+}
+
+function lignesMesureAutorisees(ajoutees: readonly string[], retirees: readonly string[]): boolean {
+  if (retirees.length !== 1 || retirees[0] !== LIGNE_BROUILLON_MESURE) return false;
+  if (ajoutees.length !== AJOUTS_MESURE.length) return false;
+  const pris = new Set<number>();
+  for (const l of ajoutees) {
+    const k = AJOUTS_MESURE.findIndex((ok) => ok(l));
+    if (k < 0 || pris.has(k)) return false;
+    pris.add(k);
+  }
+  return pris.size === AJOUTS_MESURE.length;
 }

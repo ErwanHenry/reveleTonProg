@@ -2,7 +2,7 @@
 // Statuts jouets écrits à la main ; personne fictive seulement.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { NOMBRE_MESURES_MAX, RAISON_NON_RELU, choisirMotif, ligneReserve, lireReserves, motifCoherent, motifParDefaut, type ReserveAuto } from '../../scripts/lib/veille/reserves-auto.ts';
+import { NOMBRE_MESURES_MAX, RAISON_MESURE, RAISON_NON_RELU, choisirMotif, ligneReserve, lireReserves, motifCoherent, motifParDefaut, type ReserveAuto } from '../../scripts/lib/veille/reserves-auto.ts';
 
 const st = (code: string, date: string, statut_relecture = 'relu'): Record<string, unknown> => ({ code, date, statut_relecture });
 const FICHE = 'essai-fictif';
@@ -104,6 +104,29 @@ describe('réserve mesures_retirees', () => {
       { genre: 'mesures_retirees', fiche: FICHE },
       { ...bonne, fiche: 'Essai Fictif' },
       { ...bonne, fiche: '../x' },
+    ];
+    assert.deepEqual(lireReserves(mauvaises), []);
+  });
+});
+
+describe('réserve mesure_non_relue (quick 261211-3o6)', () => {
+  const bonne = { genre: 'mesure_non_relue', fiche: FICHE, mesure: 'essai-fictif/guichet-unique', raison: 'revue_epuisee' };
+  it('ligne exacte, raisons fermées', () => {
+    assert.equal(ligneReserve(bonne as ReserveAuto), 'mesure non relue essai-fictif/guichet-unique (revue_epuisee)');
+    assert.equal(ligneReserve({ ...bonne, raison: 'ecriture_refusee' } as ReserveAuto), 'mesure non relue essai-fictif/guichet-unique (ecriture_refusee)');
+    assert.deepEqual(RAISON_MESURE, { revueEpuisee: 'revue_epuisee', ecritureRefusee: 'ecriture_refusee' });
+  });
+  it('relecture stricte : mesure de la fiche, conforme à l\'id du schéma, clés exactes', () => {
+    assert.deepEqual(lireReserves([bonne, { ...bonne, raison: 'ecriture_refusee' }]), [bonne, { ...bonne, raison: 'ecriture_refusee' }]);
+    const mauvaises = [
+      { ...bonne, mesure: 'autre-fiche/guichet-unique' },
+      { ...bonne, mesure: 'essai-fictif' },
+      { ...bonne, mesure: 'essai-fictif/../x' },
+      { ...bonne, mesure: 'essai-fictif/Guichet' },
+      { ...bonne, raison: 'doute_agent' },
+      { ...bonne, titre: 'Mesure fictive' },
+      { genre: 'mesure_non_relue', fiche: FICHE, raison: 'revue_epuisee' },
+      { ...bonne, fiche: 'Essai Fictif' },
     ];
     assert.deepEqual(lireReserves(mauvaises), []);
   });
