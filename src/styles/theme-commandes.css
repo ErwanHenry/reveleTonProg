@@ -168,7 +168,7 @@
 
 @media (min-width: 64em) {
   [data-contexte="theme"] {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+    grid-template-columns: minmax(0, 61fr) minmax(0, 39fr);
   }
 
   [data-contexte="theme"]::before {
