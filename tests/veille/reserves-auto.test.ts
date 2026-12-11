@@ -131,3 +131,46 @@ describe('réserve mesure_non_relue (quick 261211-3o6)', () => {
     assert.deepEqual(lireReserves(mauvaises), []);
   });
 });
+
+describe('réserves de thème (quick 261211-4n4)', () => {
+  const ouvert = { genre: 'theme_ouvert', theme: 'essai-theme', nombre: 3 };
+  const bloque = { genre: 'theme_bloque', theme: 'essai-theme', cible: 'mesure:essai-fictif/guichet-essai', raison: 'nombre_hors_source' };
+  it('lignes exactes', () => {
+    assert.equal(ligneReserve(ouvert as ReserveAuto), 'thème ouvert essai-theme : 3 mesure(s)');
+    assert.equal(ligneReserve(bloque as ReserveAuto), 'thème bloqué essai-theme : mesure:essai-fictif/guichet-essai (nombre_hors_source)');
+  });
+  it('relecture stricte : lues sans fiche ; cibles, raisons fermées et codes de diagnostic', () => {
+    const bonnes = [
+      ouvert,
+      { ...ouvert, nombre: NOMBRE_MESURES_MAX },
+      bloque,
+      { ...bloque, cible: 'statut:essai-fictif', raison: 'statut_reprise_epuisee' },
+      { ...bloque, cible: 'case:essai-theme/essai-fictif', raison: 'case_non_relue' },
+      { ...bloque, cible: 'theme:essai-theme', raison: 'EQUITE_PERIMETRE_VIDE' },
+      { ...bloque, raison: 'VERBE_CONNOTE' },
+    ];
+    assert.deepEqual(lireReserves(bonnes), bonnes);
+    const mauvaises = [
+      { ...ouvert, nombre: 0 },
+      { ...ouvert, nombre: 1000 },
+      { ...ouvert, nombre: 1.5 },
+      { ...ouvert, theme: 'Essai Theme' },
+      { ...ouvert, theme: '../x' },
+      { ...ouvert, fiche: FICHE },
+      { ...bloque, theme: 'essai_theme' },
+      { ...bloque, cible: 'mesure:essai-fictif' },
+      { ...bloque, cible: 'case:autre-theme/essai-fictif' },
+      { ...bloque, cible: 'theme:autre-theme' },
+      { ...bloque, cible: 'fichier:src/x.yaml' },
+      { ...bloque, raison: 'texte libre' },
+      { ...bloque, raison: 'raison_inconnue' },
+      { ...bloque, raison: 'X' },
+      { ...bloque, titre: 'Mesure fictive' },
+    ];
+    assert.deepEqual(lireReserves(mauvaises), []);
+  });
+  it('genres existants inchangés : une réserve sans fiche d’un autre genre reste écartée', () => {
+    assert.deepEqual(lireReserves([{ genre: 'identite_repli' }, { genre: 'mesures_retirees', nombre: 2 }]), []);
+    assert.deepEqual(lireReserves([{ genre: 'identite_repli', fiche: FICHE }]), [{ genre: 'identite_repli', fiche: FICHE }]);
+  });
+});

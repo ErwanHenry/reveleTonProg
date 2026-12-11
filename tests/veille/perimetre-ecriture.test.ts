@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ligneRelectureAutorisee, ligneRelectureMesureAutorisee, verifierPerimetre, verifierPerimetreMesures, verifierPerimetreReprise } from '../../scripts/lib/veille/perimetre-ecriture.ts';
+import { ligneRelectureAutorisee, ligneRelectureMesureAutorisee, verifierPerimetre, verifierPerimetreMesures, verifierPerimetreOuverture, verifierPerimetreReprise } from '../../scripts/lib/veille/perimetre-ecriture.ts';
 import { ajouterMotif, ecartCorrespondancesAutorise } from '../../scripts/lib/veille/decider.ts';
 import type { Executer } from '../../scripts/lib/veille/alertes.ts';
 
@@ -467,5 +467,96 @@ statut_relecture: brouillon
   it('ligneRelectureAutorisee refuse toujours une ligne mesure: (garde de l\'import inchangée)', () => {
     assert.equal(ligneRelectureAutorisee(ligne()), false);
     assert.equal(ligneRelectureAutorisee(ligne(`mesure:${ID}`, AGENT)), false);
+  });
+});
+
+describe('verifierPerimetreOuverture (quick 261211-4n4)', () => {
+  const DEUX = "deux agents d'IA Claude";
+  const T = 'essai-theme';
+  const ID = 'essai-fictif/guichet-essai';
+  const MES = `src/content/mesures/${ID}.yaml`;
+  const THEME_F = `src/content/themes/${T}.yaml`;
+  const COUV = `src/content/couverture/${T}.yaml`;
+  const LISTE = 'config/publication.yml';
+  const LISTE_AVANT = '# liste\nthemes_ouverts:\n  - sante\n\nrevue_mesures_active: true\n';
+  const LISTE_APRES = '# liste\nthemes_ouverts:\n  - sante\n  - essai-theme\n\nrevue_mesures_active: true\n';
+  const THEME_AVANT = `version_schema: 1\nid: ${T}\nnom: Thème d'essai fictif\nordre: 99\nstatut_relecture: brouillon\n`;
+  const THEME_APRES = `version_schema: 1\nid: ${T}\nnom: Thème d'essai fictif\nordre: 99\nstatut_relecture: publie\nrelecteur: ${DEUX}\ndate_relecture: 2026-12-11\n`;
+  const MESURE = `version_schema: 1\nid: ${ID}\ncandidat: essai-fictif\ntheme: ${T}\ntitre: Guichet fictif\ntexte_source: Nous ouvrirons un guichet fictif.\nsource: source-fictive\nstatut_relecture: relu\nrelecteur: ${DEUX}\ndate_relecture: 2026-12-10\n`;
+  const MESURE_PUBLIEE = MESURE.replace('statut_relecture: relu\n', 'statut_relecture: publie\n');
+  const COUV_AVANT = `version_schema: 1\nid: ${T}\ntheme: ${T}\ncases:\n  - candidat: essai-fictif\n    etat: programme_non_publie\n    verifie_le: 2026-12-01\n    verifie_par: ${DEUX}\n  - candidat: essai-autre\n    etat: programme_non_publie\n    verifie_le: 2026-12-01\n    verifie_par: ${DEUX}\n`;
+  const COUV_APRES = COUV_AVANT.replace('  - candidat: essai-fictif\n    etat: programme_non_publie\n    verifie_le: 2026-12-01\n', '  - candidat: essai-fictif\n    etat: mesures\n    verifie_le: 2026-12-11\n');
+  const ligne = (cible: string, relecteur = DEUX, action = 'publier'): string =>
+    JSON.stringify({ horodatage: '2026-12-11T10:00:00.000Z', action, cible, relecteur, date: '2026-12-11', sha256: 'c'.repeat(64) });
+  const JOURNAL = (...cibles: string[]): string => `${BASE['relecture/journal.jsonl']}${cibles.map((c) => `${ligne(c)}\n`).join('')}`;
+  const CIBLES = [`mesure:${ID}`, `theme:${T}`];
+  const poser = (avec: Record<string, string> = {}): void => {
+    const f = { [LISTE]: LISTE_AVANT, [THEME_F]: THEME_AVANT, [MES]: MESURE, [COUV]: COUV_AVANT, ...avec };
+    for (const [rel, t] of Object.entries(f)) ecrire(rel, t);
+    indexer(...Object.keys(f));
+    git('commit', '-q', '-m', 'thème jouet');
+  };
+  const ouvrir = (fichiers: Record<string, string>, cible: { mesures?: string[]; cases?: string[] } = {}): string[] => {
+    for (const [rel, t] of Object.entries(fichiers)) ecrire(rel, t);
+    indexer(...Object.keys(fichiers));
+    const r = verifierPerimetreOuverture(racine, executer, { theme: T, mesures: cible.mesures ?? [ID], cases: cible.cases ?? [] });
+    return r.ok ? [] : [...new Set(r.raisons.map((x) => x.raison))];
+  };
+  const NOMINAL = (): Record<string, string> => ({ [LISTE]: LISTE_APRES, [THEME_F]: THEME_APRES, [MES]: MESURE_PUBLIEE, 'relecture/journal.jsonl': JOURNAL(...CIBLES) });
+
+  it('accepte : une ligne de liste, thème publié, mesure relu -> publie, journal publier', () => {
+    poser();
+    assert.deepEqual(ouvrir(NOMINAL()), []);
+  });
+  it('accepte : liste vide en flux remplacée par la liste d’un élément', () => {
+    poser({ [LISTE]: 'themes_ouverts: []\n' });
+    assert.deepEqual(ouvrir({ ...NOMINAL(), [LISTE]: 'themes_ouverts:\n  - essai-theme\n' }), []);
+  });
+  it('accepte : case listée passée à mesures, avec sa ligne de journal', () => {
+    poser();
+    assert.deepEqual(ouvrir({ ...NOMINAL(), [COUV]: COUV_APRES, 'relecture/journal.jsonl': JOURNAL(...CIBLES, `case:${T}/essai-fictif`) }, { cases: ['essai-fictif'] }), []);
+  });
+
+  const REFUS: [string, () => Record<string, string>, { mesures?: string[]; cases?: string[] }?][] = [
+    ['autre fichier (source)', () => ({ ...NOMINAL(), 'src/content/sources/s.yaml': 'url: https://exemple.invalid/x\n' })],
+    ['archive', () => ({ ...NOMINAL(), 'archives/x.txt': 'autre\n' })],
+    ['autre thème', () => ({ ...NOMINAL(), 'src/content/couverture/sante.yaml': 'cases:\n  - candidat: c-d\n' })],
+    ['autre mesure', () => ({ ...NOMINAL(), 'src/content/mesures/a/x.yaml': 'texte_source: "abc"\nx: 1\n' })],
+    ['data/', () => ({ ...NOMINAL(), 'data/couverture-themes.yaml': 'version: 1\ncandidats: []\n' })],
+    ['deux lignes ajoutées à la liste', () => ({ ...NOMINAL(), [LISTE]: LISTE_APRES.replace('  - essai-theme\n', '  - essai-theme\n  - autre\n') })],
+    ['une ligne retirée de la liste', () => ({ ...NOMINAL(), [LISTE]: LISTE_APRES.replace('  - sante\n', '') })],
+    ['mesure d’un autre thème', () => ({ ...NOMINAL(), [MES]: MESURE_PUBLIEE.replace(`theme: ${T}`, 'theme: sante') })],
+    ['autre champ de la mesure changé', () => ({ ...NOMINAL(), [MES]: MESURE_PUBLIEE.replace('titre: Guichet fictif', 'titre: Guichet fictif bis') })],
+    ['texte_source touché', () => ({ ...NOMINAL(), [MES]: MESURE_PUBLIEE.replace('guichet fictif.', 'guichet.') })],
+    ['case non listée changée', () => ({ ...NOMINAL(), [COUV]: COUV_APRES, 'relecture/journal.jsonl': JOURNAL(...CIBLES, `case:${T}/essai-fictif`) })],
+    ['autre relecteur du thème', () => ({ ...NOMINAL(), [THEME_F]: THEME_APRES.replace(`relecteur: ${DEUX}`, 'relecteur: Erwan Henry') })],
+    ['autre champ du thème', () => ({ ...NOMINAL(), [THEME_F]: THEME_APRES.replace('ordre: 99', 'ordre: 1') })],
+    ['journal : ligne en double', () => ({ ...NOMINAL(), 'relecture/journal.jsonl': JOURNAL(...CIBLES, `theme:${T}`) })],
+    ['journal : ligne manquante', () => ({ ...NOMINAL(), 'relecture/journal.jsonl': JOURNAL(`theme:${T}`) })],
+    ['journal : autre action', () => ({ ...NOMINAL(), 'relecture/journal.jsonl': `${BASE['relecture/journal.jsonl']}${ligne(`mesure:${ID}`, DEUX, 'marquer')}\n${ligne(`theme:${T}`)}\n` })],
+    ['journal : autre relecteur', () => ({ ...NOMINAL(), 'relecture/journal.jsonl': `${BASE['relecture/journal.jsonl']}${ligne(`mesure:${ID}`, 'Erwan Henry')}\n${ligne(`theme:${T}`)}\n` })],
+    ['journal : ligne retirée', () => ({ ...NOMINAL(), 'relecture/journal.jsonl': CIBLES.map((c) => `${ligne(c)}\n`).join('') })],
+  ];
+  for (const [nom, fichiers, cible] of REFUS) {
+    it(`refuse : ${nom}`, () => {
+      poser();
+      const r = ouvrir(fichiers(), cible);
+      assert.ok(r.length > 0 && r.every((x) => x === 'ouverture' || x === 'texte_source'), r.join(','));
+      if (nom === 'texte_source touché') assert.ok(r.includes('texte_source'));
+    });
+  }
+  it('refuse : mesure qui passe de brouillon à publie', () => {
+    poser({ [MES]: MESURE.replace(`statut_relecture: relu\nrelecteur: ${DEUX}\ndate_relecture: 2026-12-10\n`, 'statut_relecture: brouillon\n') });
+    assert.deepEqual(ouvrir(NOMINAL()), ['ouverture']);
+  });
+  it('refuse : fichier supprimé ou renommé (raison suppression)', () => {
+    poser();
+    rmSync(path.join(racine, 'src/content/mesures/a/x.yaml'));
+    indexer('src/content/mesures/a/x.yaml');
+    assert.ok(ouvrir(NOMINAL()).includes('suppression'));
+    git('reset', '-q', '--hard');
+    renameSync(path.join(racine, 'archives/x.txt'), path.join(racine, 'archives/y.txt'));
+    git('add', '-A', '--', 'archives');
+    assert.ok(ouvrir(NOMINAL()).includes('suppression'));
   });
 });

@@ -1201,6 +1201,7 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     'Pannes',
     'Reprise des brouillons',
     'Revue des mesures',
+    'Ouverture des thèmes',
     'Questions à confirmer par Erwan',
     'Règle pour les agents',
   ];
@@ -1273,6 +1274,18 @@ describe('documentation (phase 10.3) : mise à jour autonome des statuts', () =>
     assert.ok(sous('Pannes').includes('Revue des mesures'), 'renvoi depuis « Pannes »');
     assert.ok(section.includes('`réserve : mesure non relue <mesure> (revue_epuisee)`'), 'ligne de réserve absente du tableau');
     assert.ok(section.includes('`réserve : mesure non relue <mesure> (ecriture_refusee)`'), 'ligne de réserve ecriture_refusee absente du tableau');
+    assert.doesNotMatch(s, /[\u2013\u2014]/);
+    assert.deepEqual(motsInterdits(s, { exempterCitations: false }), []);
+  });
+
+  it('ouverture des thèmes (quick 261211-4n4) : demande datée, drapeaux, sujet, blocage, retour arrière', () => {
+    const s = sous('Ouverture des thèmes');
+    for (const x of ['2026-12-11', 'theme_ouvert', 'theme_bloque', 'config/automate.yml', 'ouverture_automatique', 'ecartement_autorise', 'publication(theme):', '--reprendre', 'à blanc', 'retirer --theme']) {
+      assert.ok(s.includes(x), `« ${x} » absent de « Ouverture des thèmes »`);
+    }
+    assert.ok(s.includes('`réserve : thème bloqué <id> : <cible> (<raison>)`'), 'ligne de réserve absente de « Ouverture des thèmes »');
+    assert.ok(section.includes('`réserve : thème ouvert <id> : <n> mesure(s)`'), 'ligne de réserve theme_ouvert absente du tableau');
+    assert.ok(sous('Pannes').includes('Ouverture des thèmes'), 'renvoi depuis « Pannes »');
     assert.doesNotMatch(s, /[\u2013\u2014]/);
     assert.deepEqual(motsInterdits(s, { exempterCitations: false }), []);
   });
