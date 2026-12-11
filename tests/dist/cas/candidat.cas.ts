@@ -25,7 +25,7 @@ const NIVEAUX_HALL = [
   ['En bref', 'Une phrase par mesure.'],
   ['En détail', 'Le coût annoncé, le calendrier, ce que le texte ne précise pas et la citation du programme.'],
   ['Pour les enfants', 'Des mots simples, avec les mots difficiles expliqués.'],
-  ['Gros caractères', 'Un texte plus grand et les thèmes qui touchent souvent les retraités en premier.'],
+  ['Gros caractères', 'Un texte plus grand, et un bloc « Ce qui me concerne » qui renvoie vers les thèmes publiés touchant souvent les retraités.'],
 ];
 
 export default function candidat(ctx: ContexteSite): void {

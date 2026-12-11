@@ -6,9 +6,10 @@ import { libellesTours } from '../lib/dates-tours.ts';
 // Le sélecteur (.lecteur) reste un enfant direct de main : le mode « Gros caractères » s'applique à toute la page.
 import Base from '../layouts/Base.astro';
 import LecteurNiveaux from '../components/LecteurNiveaux.astro';
+import Recherche from '../components/Recherche.astro';
 import TuileTheme from '../components/TuileTheme.astro';
 import TuileAVenir from '../components/TuileAVenir.astro';
-import { getCorpus } from '../lib/corpus/index.ts';
+import { DESCRIPTIONS_NIVEAUX, LIBELLES_NIVEAUX, NIVEAUX, getCorpus } from '../lib/corpus/index.ts';
 
 const corpus = await getCorpus();
 // Surtitre (P-07), bloc de l'année (P-02), titre de la page, h1 et présentation : année et dates calculées depuis TOURS,
@@ -16,12 +17,8 @@ const corpus = await getCorpus();
 const tours = libellesTours();
 // Premier thème visible, donc première tuile : bouton P-04, accès au thème du premier écran mobile (règle 7 de la charte).
 const premier = corpus.themes[0];
-const niveaux = [
-  ['En bref', 'Une phrase par mesure.'],
-  ['En détail', 'Le coût annoncé, le calendrier, ce que le texte ne précise pas et la citation du programme.'],
-  ['Pour les enfants', 'Des mots simples, avec les mots difficiles expliqués.'],
-  ['Gros caractères', 'Un texte plus grand et les thèmes qui touchent souvent les retraités en premier.'],
-] as const;
+// Libellés et descriptions : une seule définition (vue.ts), la même que celle de la page d'un thème.
+const niveaux = NIVEAUX.map((n) => [LIBELLES_NIVEAUX[n], DESCRIPTIONS_NIVEAUX[n]] as const);
 // Un seul thème connu (cas de l'ouverture) : sa tuile occupe toute la ligne et une phrase annonce les suivants.
 // Dès qu'une tuile à venir existe (U-05), elle dit déjà « Publié après relecture » : ni tuile pleine largeur ni phrase.
 const unSeulTheme = corpus.themes.length === 1 && corpus.themesAVenir.length === 0;
@@ -52,6 +49,7 @@ const lienCandidats = nCandidats >= 2 ? `Voir les ${nCandidats} candidats` : 'Vo
         <p class="hall-annee-tours">{tours.bloc}</p>
       </div>
     </div>
+    <Recherche />
     <ul class="garanties" role="list">
       <li><strong class="garantie-titre">Sourcé</strong> Chaque mesure décrit ce que le candidat propose, sans jugement, et renvoie à son texte, daté et archivé.</li>
       <li><strong class="garantie-titre">Sans classement</strong> Par défaut, les candidats sont classés par ordre alphabétique, jamais selon les sondages.</li>

@@ -1,6 +1,7 @@
 ---
 import { NOM_SITE } from '../../lib/identite.ts';
 import Base from '../../layouts/Base.astro';
+import Recherche from '../../components/Recherche.astro';
 import TuileTheme from '../../components/TuileTheme.astro';
 import { getCorpus } from '../../lib/corpus/index.ts';
 
@@ -19,6 +20,7 @@ const corpus = await getCorpus();
       </ol>
     </nav>
     <h1>Les thèmes</h1>
+    <Recherche />
     {corpus.themes.length === 0 ? (
       <>
         <p>Aucun thème publié pour le moment.</p>

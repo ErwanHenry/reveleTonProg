@@ -1,4 +1,4 @@
-// PERF-01 (D-06, D-07) : les deux scripts du site sont inclus tels quels dans chaque page et autorisés par leur
+// PERF-01 (D-06, D-07) : les scripts du site sont inclus tels quels dans chaque page et autorisés par leur
 // empreinte sha256 dans la CSP. L'empreinte est calculée par Node sur les fichiers sources ; le navigateur hache
 // le texte du <script> après avoir ramené CR LF à LF. Un fichier en CRLF ou précédé d'un BOM donnerait deux
 // empreintes différentes et le script serait bloqué (Pitfall 6) : ce test garde les sources en LF, sans BOM.
@@ -33,11 +33,11 @@ describe('empreinteCsp', () => {
 });
 
 describe('scriptsEnLigne', () => {
-  it('renvoie exactement niveau.js et ordre.js, triés par nom, empreinte des octets du fichier', () => {
+  it('renvoie exactement niveau.js, ordre.js et recherche.js, triés par nom, empreinte des octets du fichier', () => {
     const scripts = scriptsEnLigne(REPO);
     assert.deepEqual(
       scripts.map((s) => s.nom),
-      ['niveau.js', 'ordre.js'],
+      ['niveau.js', 'ordre.js', 'recherche.js'],
     );
     for (const s of scripts) {
       const octets = fs.readFileSync(path.join(DOSSIER, s.nom));
@@ -48,8 +48,8 @@ describe('scriptsEnLigne', () => {
 });
 
 describe('src/scripts/*.js : octets stables pour le hachage', () => {
-  it('au moins les deux scripts du site', () => {
-    assert.deepEqual(fichiersJs, ['niveau.js', 'ordre.js']);
+  it('les trois scripts du site', () => {
+    assert.deepEqual(fichiersJs, ['niveau.js', 'ordre.js', 'recherche.js']);
   });
 
   for (const f of fichiersJs) {

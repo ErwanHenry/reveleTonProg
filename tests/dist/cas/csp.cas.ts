@@ -68,10 +68,10 @@ export default function csp(ctx: ContexteSite): void {
       return { rel, arbre, head: head[0] as Noeud, metas, csp: politique(metas[0]?.attrs.content ?? '') };
     });
 
-  it('PERF-01 : scriptsEnLigne liste exactement niveau.js et ordre.js, chacun d’au plus 2048 octets', () => {
+  it('PERF-01 : scriptsEnLigne liste exactement niveau.js, ordre.js et recherche.js, chacun d’au plus 2048 octets', () => {
     assert.deepEqual(
       sources.map((s) => s.nom),
-      ['niveau.js', 'ordre.js'],
+      ['niveau.js', 'ordre.js', 'recherche.js'],
     );
     for (const s of sources) {
       assert.ok(Buffer.byteLength(s.texte) <= 2048, `${s.nom} : ${Buffer.byteLength(s.texte)} octets`);
@@ -96,7 +96,7 @@ export default function csp(ctx: ContexteSite): void {
         }
       });
 
-      it(`PERF-01 : ${mode} : script-src liste les empreintes de niveau.js et ordre.js, et celle de chaque corps de script`, () => {
+      it(`PERF-01 : ${mode} : script-src liste les empreintes de niveau.js, ordre.js et recherche.js, et celle de chaque corps de script`, () => {
         const { outDir } = build(mode);
         for (const p of pages(outDir)) {
           const scriptSrc = p.csp.get('script-src') ?? [];

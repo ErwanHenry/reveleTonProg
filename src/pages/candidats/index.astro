@@ -3,6 +3,7 @@ import { NOM_SITE } from '../../lib/identite.ts';
 import Base from '../../layouts/Base.astro';
 import BadgeBrouillon from '../../components/BadgeBrouillon.astro';
 import OrdreCandidats from '../../components/OrdreCandidats.astro';
+import Recherche from '../../components/Recherche.astro';
 import { BADGES, LIBELLES_STATUT, getCorpus } from '../../lib/corpus/index.ts';
 
 const corpus = await getCorpus();
@@ -25,6 +26,7 @@ const k = corpus.nonRelus;
       </ol>
     </nav>
     <h1>Les candidats</h1>
+    <Recherche />
     {corpus.candidats.length === 0 ? (
       <>
         <p>Aucun candidat à afficher pour le moment.</p>

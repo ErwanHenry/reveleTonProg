@@ -1441,3 +1441,44 @@ describe('documentation (quick 261201-wmq) : sortie des thèmes après un désis
     assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
   });
 });
+
+// Quick 261211-3qg : recherche d'un thème ou d'un candidat (ADR-067).
+describe('documentation (quick 261211-3qg) : recherche d’un thème ou d’un candidat', () => {
+  it('ADR-067 : unique, après l’ADR-066 et avant les dépendances externes, rubriques et mots clés', () => {
+    assert.equal((architecture.match(/^### ADR-067 : /gm) ?? []).length, 1);
+    const position = (n: string): number => architecture.search(new RegExp(`^### ADR-${n} : `, 'm'));
+    assert.ok(position('066') < position('067'));
+    assert.ok(position('067') < architecture.indexOf('## Dépendances externes critiques'));
+    const adr = sectionAdr('067');
+    assert.ok(adr.split('\n')[0]?.includes('recherche d'));
+    for (const rubrique of ['**Contexte**', '**Décision**', '**Conséquence**']) assert.ok(adr.includes(rubrique), `ADR-067 sans ${rubrique}`);
+    for (const needle of ['Index en HTML plutôt qu', 'Repli sans JavaScript', 'ni `name` ni `action`', 'Même ensemble que `/candidats/`', 'Ordre non classé', 'render-caddy.ts', 'AVANT la mise en ligne', 'dégradation douce', 'RUNBOOK']) {
+      assert.ok(adr.includes(needle), `ADR-067 doit contenir « ${needle} »`);
+    }
+    assert.doesNotMatch(adr, /[–—]/);
+    assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
+  });
+
+  it('RUNBOOK : la section des scripts dit que le bloc Caddy du serveur doit porter la nouvelle empreinte avant la mise en ligne', () => {
+    const s = sectionRunbook('Modifier un script de src/scripts/');
+    for (const needle of ['AVANT la mise en ligne', 'ADR-067', 'Bloc Caddy (Phase 8)', 'site-public', 'caddy reload']) assert.ok(s.includes(needle), `section des scripts : « ${needle} » manquant`);
+    assert.doesNotMatch(s, /[–—]/);
+  });
+});
+
+describe('documentation (quick 261211-dei) : bloc de commandes de la page thème', () => {
+  it('ADR-068 : unique, après l’ADR-067 et avant les dépendances externes, rubriques et mots clés', () => {
+    assert.equal((architecture.match(/^### ADR-068 : /gm) ?? []).length, 1);
+    const position = (n: string): number => architecture.search(new RegExp(`^### ADR-${n} : `, 'm'));
+    assert.ok(position('067') < position('068'));
+    assert.ok(position('068') < architecture.indexOf('## Dépendances externes critiques'));
+    const adr = sectionAdr('068');
+    assert.ok(adr.split('\n')[0]?.includes('une barre'));
+    for (const rubrique of ['**Contexte**', '**Décision**', '**Conséquence**']) assert.ok(adr.includes(rubrique), `ADR-068 sans ${rubrique}`);
+    for (const needle of ['Une barre plutôt que quatre blocs', 'DESCRIPTIONS_NIVEAUX', 'Aucun ordre CSS', '`commandes`', 'bouton à bord net', 'agents simulés', '2 681 octets', 'Deux propositions de texte']) {
+      assert.ok(adr.includes(needle) || adr.toLowerCase().includes(needle.toLowerCase()), `ADR-068 doit contenir « ${needle} »`);
+    }
+    assert.doesNotMatch(adr, /[–—]/);
+    assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
+  });
+});

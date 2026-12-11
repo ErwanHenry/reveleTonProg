@@ -21,7 +21,7 @@ const elements = (n: Noeud): Noeud[] => n.enfants.filter((e): e is Noeud => type
 
 /** Jeton d'un enfant de main : balise, puis la classe qui le désigne s'il en a une connue. */
 function jeton(n: Noeud): string {
-  for (const c of ['hall-tete', 'hall-texte', 'hall-annee', 'hall-surtitre', 'hall-action', 'hall-presentation', 'garanties', 'hall-candidats', 'hall-methode', 'tuiles', 'autres-themes', 'lecteur', 'hall-themes', 'hall-niveaux']) {
+  for (const c of ['hall-tete', 'hall-texte', 'hall-annee', 'hall-surtitre', 'hall-action', 'hall-presentation', 'garanties', 'hall-candidats', 'hall-methode', 'tuiles', 'autres-themes', 'lecteur', 'hall-themes', 'hall-niveaux', 'recherche']) {
     if (aClasse(n, c)) return `${n.tag}.${c}`;
   }
   return n.tag;
@@ -70,6 +70,8 @@ export default function accueil(ctx: ContexteSite): void {
     const enfants = elements(m);
     const attendu = [
       'div.hall-tete',
+      // Recherche d'un thème ou d'un candidat (quick 261211-3qg) : bloc caché dans le HTML, le script le montre.
+      'div.recherche',
       'ul.garanties',
       'h2.hall-themes',
       'ul.tuiles',

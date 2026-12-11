@@ -2,11 +2,10 @@
 // Ordre des candidats (M1-07). Sans JavaScript l'ordre est alphabétique (rang calculé à la construction) et seule
 // l'aide est visible. Le bloc de choix est caché dans le HTML : src/scripts/ordre.js (inclus dans <head> par
 // Base.astro) le révèle, l'applique et mémorise le choix sous la seule clé `rtp:ordre`.
-// Trois frères directs, sans enveloppe : deux phrases d'aide, puis le bloc caché.
+// Trois frères directs, sans enveloppe : le bloc caché, puis les deux phrases d'aide. L'aide est sous les pastilles
+// qu'elle explique ; le DOM est l'ordre de lecture, aucune propriété CSS `order`.
 import '../styles/ordre.css';
 ---
-<p class="ordre-aide" id="ordre-aide">Les candidats sont classés par ordre alphabétique du nom, jamais selon les sondages. L'ordre aléatoire change à chaque chargement de la page.</p>
-<p class="ordre-aide ordre-aide-sansjs">L'ordre aléatoire demande JavaScript.</p>
 <div class="ordre" data-ordre-controle hidden>
   <fieldset class="ordre-champ" aria-describedby="ordre-aide">
     <legend>Ordre des candidats</legend>
@@ -21,3 +20,5 @@ import '../styles/ordre.css';
     <p class="sr-only" role="status" data-ordre-annonce></p>
   </fieldset>
 </div>
+<p class="ordre-aide" id="ordre-aide">Les candidats sont classés par ordre alphabétique du nom, jamais selon les sondages. En ordre aléatoire, l'ordre change chaque fois que vous ouvrez ou rechargez la page.</p>
+<p class="ordre-aide ordre-aide-sansjs">L'ordre aléatoire demande JavaScript.</p>

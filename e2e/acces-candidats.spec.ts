@@ -39,7 +39,11 @@ test.describe('acces candidats 09.1 : liste en tête de la page d’un thème', 
     const normal = await cibles(page);
     expect(normal.length).toBeGreaterThan(1);
     expect(Math.min(...normal)).toBeGreaterThanOrEqual(44);
+    // Le panneau s'ouvre par-dessus la barre (quick 261211-dei) : on le referme pour cocher le niveau, puis on le rouvre
+    const resume = page.locator('details.acces-candidats > summary');
+    await resume.click();
     await page.locator('#niv-aine').check();
+    await resume.click();
     const gros = await cibles(page);
     expect(Math.min(...gros)).toBeGreaterThanOrEqual(48);
   });

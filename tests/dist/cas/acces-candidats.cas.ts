@@ -1,5 +1,6 @@
 // Finitions visuelles 09.1, lot B, proposition 3 (audit B5) : liste « Aller à un candidat (N) » en tête de la page
-// d'un thème. Un <details> fermé, placé entre l'introduction et le lecteur de niveaux, qui contient une nav avec un
+// d'un thème. Un <details> fermé, placé entre l'introduction et le lecteur de niveaux (quick 261211-dei : dans la
+// rangée de repères .reperes, après la phrase de couverture, avant .lecteur), qui contient une nav avec un
 // lien par carte vers l'ancre #c-<id> existante, dans l'ordre alphabétique des cartes. Hors de toute liste
 // [data-ordonnable] : l'ordre aléatoire ne la touche jamais (neutralité). Sans JavaScript (élément natif).
 // Fixture corpus-m1, production et preview.
@@ -32,7 +33,7 @@ export default function accesCandidats(ctx: ContexteSite): void {
       .map((f) => ({ ou: path.relative(outDir, f), arbre: analyserHtml(fs.readFileSync(f, 'utf8')) }));
 
   describe('acces candidats 09.1 : liste « Aller à un candidat » en tête de la page d’un thème', () => {
-    it('un details fermé entre l’introduction et le lecteur, un lien par carte vers #c-<id>, ordre alphabétique', () => {
+    it('un details fermé entre l’introduction et le lecteur (après la couverture), un lien par carte vers #c-<id>, ordre alphabétique', () => {
       let vues = 0;
       for (const { mode, outDir } of builds()) {
         for (const { ou, arbre } of pagesTheme(outDir)) {
@@ -47,11 +48,18 @@ export default function accesCandidats(ctx: ContexteSite): void {
           assert.equal(blocs.length, 1, `${lieu} : une seule liste`);
           const bloc = blocs[0] as Noeud;
           assert.equal(bloc.attrs.open, undefined, `${lieu} : fermée par défaut`);
-          // Place : enfant de main, après le paragraphe d'introduction, juste avant div.lecteur
-          const main = bloc.parent as Noeud;
+          // Place : dans la rangée de repères (div.reperes, enfant de main), après la phrase de couverture ; la rangée
+          // suit le paragraphe d'introduction et précède div.lecteur (le sélecteur reste le premier enfant de .lecteur)
+          const reperes = bloc.parent as Noeud;
+          assert.ok(aClasse(reperes, 'reperes'), `${lieu} : dans la rangée de repères`);
+          const dedans = elements(reperes);
+          const iBloc = dedans.indexOf(bloc);
+          assert.equal(dedans[iBloc - 1]?.tag, 'p', `${lieu} : après la phrase de couverture`);
+          assert.ok(aClasse(dedans[iBloc - 1] as Noeud, 'couverture'), `${lieu} : le paragraphe précédent est la couverture`);
+          const main = reperes.parent as Noeud;
           assert.equal(main.tag, 'main', lieu);
           const freres = elements(main);
-          const i = freres.indexOf(bloc);
+          const i = freres.indexOf(reperes);
           assert.equal(freres[i - 1]?.tag, 'p', `${lieu} : après l'introduction`);
           assert.ok(freres[i + 1] !== undefined && aClasse(freres[i + 1] as Noeud, 'lecteur'), `${lieu} : avant le lecteur`);
           const summary = elements(bloc)[0] as Noeud;

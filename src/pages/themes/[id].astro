@@ -5,6 +5,7 @@ import BadgeBrouillon from '../../components/BadgeBrouillon.astro';
 import Cellule from '../../components/Cellule.astro';
 import LecteurNiveaux from '../../components/LecteurNiveaux.astro';
 import OrdreCandidats from '../../components/OrdreCandidats.astro';
+import '../../styles/theme-commandes.css';
 import { LIBELLES_MOTIF, formatDate, getCorpus, phraseCouverture } from '../../lib/corpus/index.ts';
 import type { VueMesure } from '../../lib/corpus/index.ts';
 
@@ -40,23 +41,29 @@ const n = vue.autresPersonnalites;
       <BadgeBrouillon texte={vue.badge} />
     </div>
     <p>Voici la position de chaque candidat sur ce thème. Cliquez sur un nom pour voir toutes ses mesures.</p>
-    {/* 09.1, proposition 3 (audit B5) : accès direct à une carte (#c-<id>, Cellule.astro), élément natif, sans JavaScript.
-        Ordre alphabétique (vue.cellules, rang) dans tous les modes : hors de [data-ordonnable], l'ordre aléatoire n'y
-        touche jamais. Avant le lecteur : le sélecteur de niveau reste le premier enfant de .lecteur.
-        Libellé « Aller à un candidat (N) » validé par Erwan. */}
-    {vue.cellules.length > 0 && (
-      <details class="acces-candidats">
-        <summary>Aller à un candidat ({vue.cellules.length})</summary>
-        <nav aria-label="Aller à un candidat">
-          <ul role="list">
-            {vue.cellules.map((c) => <li><a href={`#c-${c.candidat.id}`}>{c.candidat.nomAffiche}</a></li>)}
-          </ul>
-        </nav>
-      </details>
-    )}
-    <LecteurNiveaux contexte={{ type: 'theme', id }} mesures={mesuresAffichees}>
+    {/* Repères du thème (quick 261211-dei) : la phrase de couverture et l'accès direct à une carte (09.1, proposition 3,
+        audit B5 : #c-<id>, Cellule.astro) sur une rangée, avant la barre de commandes. Le <details> est un élément natif,
+        sans JavaScript, hors de toute liste [data-ordonnable] : l'ordre aléatoire n'y touche jamais, il reste dans
+        l'ordre alphabétique (vue.cellules, rang). Il précède .lecteur : le sélecteur de niveau reste le premier enfant
+        de .lecteur. Libellé « Aller à un candidat (N) » validé par Erwan. */}
+    <div class="reperes">
       <p class="couverture">{phraseCouverture(vue.couverture)}</p>
-      <OrdreCandidats />
+      {vue.cellules.length > 0 && (
+        <details class="acces-candidats">
+          <summary>Aller à un candidat ({vue.cellules.length})</summary>
+          <nav aria-label="Aller à un candidat">
+            <ul role="list">
+              {vue.cellules.map((c) => <li><a href={`#c-${c.candidat.id}`}>{c.candidat.nomAffiche}</a></li>)}
+            </ul>
+          </nav>
+        </details>
+      )}
+    </div>
+    <LecteurNiveaux contexte={{ type: 'theme', id }} mesures={mesuresAffichees} descriptions>
+      {/* Commandes avant « Ce qui me concerne » (fente nommée) : le DOM suit la barre, niveau puis ordre, puis le reste. */}
+      <div class="ordre-bloc" slot="commandes">
+        <OrdreCandidats />
+      </div>
       <h2>Les candidats</h2>
       {vue.cellules.length === 0 ? (
         <>
