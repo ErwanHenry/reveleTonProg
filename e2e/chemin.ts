@@ -28,7 +28,8 @@ export async function jusquaLaPageCandidat(page: Page, base = ''): Promise<strin
   await page.goto(`${base}/`);
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Thèmes', exact: true }).click();
   await expect(page).toHaveURL(/\/themes\/$/);
-  await page.locator(`main a[href="${THEME.url}"]`).first().click();
+  // La tuile du thème, pas le lien caché du champ de recherche qui précède les tuiles dans le DOM et vise la même adresse.
+  await page.locator(`main li.tuile a[href="${THEME.url}"]`).first().click();
   await expect(page).toHaveURL(new RegExp(`${THEME.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
   await expect(page.locator('#niv-resume')).toBeChecked();
   await page.locator('#niv-aine').check();

@@ -31,7 +31,7 @@ essai.reveletonprog.fr {
 		# frame-ancestors n'a d'effet que dans un en-tête (un meta ne peut pas le porter).
 		# Pas de default-src ici : les deux politiques s'appliquent ensemble, style-src retomberait sur
 		# default-src et les <style> hachés par le meta de chaque page seraient bloqués.
-		Content-Security-Policy "script-src 'sha256-AYs4WPCOK1iv8F8YssNb0FP3cVW+t8v6c4gxRGOOavM=' 'sha256-jsohJdXbGW/JSZOPFWOjpPmSNtRFaOK28ICX4nW6i18='; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+		Content-Security-Policy "script-src 'sha256-AYs4WPCOK1iv8F8YssNb0FP3cVW+t8v6c4gxRGOOavM=' 'sha256-jsohJdXbGW/JSZOPFWOjpPmSNtRFaOK28ICX4nW6i18=' 'sha256-e8H3F13W2U1t4zfb5ho6FPQcqcfKJChVQohQY7tnb6o='; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
 		# Pages revalidées à chaque visite ; plus de fichier haché séparé depuis l'inlining, donc pas de cache long.
 		Cache-Control "no-cache"
 	}

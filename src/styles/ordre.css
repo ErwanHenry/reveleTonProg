@@ -31,9 +31,9 @@ html[data-ordre-js] .ordre-aide-sansjs {
   display: none;
 }
 
-/* Choix de l'ordre (révélé par le script) : mêmes états visuels que le sélecteur de niveau, dupliqués pour ne pas dépendre de niveaux.css */
+/* Choix de l'ordre (révélé par le script), suivi de sa phrase d'aide : mêmes états visuels que le sélecteur de niveau, dupliqués pour ne pas dépendre de niveaux.css */
 .ordre {
-  margin: 0 0 1.5rem;
+  margin: 0 0 0.5rem;
 }
 
 .ordre-champ {

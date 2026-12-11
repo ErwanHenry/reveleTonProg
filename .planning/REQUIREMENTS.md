@@ -129,7 +129,7 @@ Les exigences v1.0 (53, toutes validées) sont archivées dans `milestones/v1.0-
 | Uptime Kuma ou Healthchecks auto-hébergés sur le VPS | RAM saturée ; une sonde sur la machine tombe avec elle |
 | Docker, Ansible, runner auto-hébergé | Inutile pour un site statique, coût mémoire |
 | HSTS preload dès l'ouverture | Irréversible à court terme ; HSTS simple d'abord |
-| Promotion automatique brouillon vers relu | Relecture humaine obligatoire (palier C) ; renversé le 2026-12-11, revue par deux agents d'IA (ADR-067) |
+| Promotion automatique brouillon vers relu | Relecture humaine obligatoire (palier C) ; renversé le 2026-12-11, revue par deux agents d'IA (ADR-069) |
 | Build sur le VPS | Disque et RAM saturés ; la build se fait en CI |
 | Achat du domaine, paiement Hetzner, relecture juridique | Actions d'Erwan (paiement, avis humain), suivies en piste 0 |
 

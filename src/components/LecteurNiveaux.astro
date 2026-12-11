@@ -1,13 +1,16 @@
 ---
 // Enveloppe de lecture d'une page : sélecteur de niveau (4 radios natifs), script de mémorisation,
 // bloc « Ce qui me concerne », contenu de la page (slot par défaut) et rappel du niveau (sauf `rappel={false}`, accueil).
+// Page thème seulement : `descriptions` ajoute la description du niveau coché (DESCRIPTIONS_NIVEAUX, le texte de l'accueil),
+// reliée à chaque radio par aria-describedby, et la fente nommée `commandes` place des commandes avant « Ce qui me
+// concerne » : l'ordre du DOM reste l'ordre visuel de la barre (theme-commandes.css), sans propriété `order`.
 // La liste « Mots expliqués » (mots du glossaire des textes enfant de la page) suit le contenu : les pages n'ont rien à passer.
 import '../styles/niveaux.css';
 import niveauSource from '../scripts/niveau.js?raw';
 import ConcerneAine from './ConcerneAine.astro';
 import MotsExpliques from './MotsExpliques.astro';
 import { termesDe } from '../lib/corpus/enfant.ts';
-import { LIBELLES_NIVEAUX, NIVEAUX, getCorpus } from '../lib/corpus/index.ts';
+import { DESCRIPTIONS_NIVEAUX, LIBELLES_NIVEAUX, NIVEAUX, getCorpus } from '../lib/corpus/index.ts';
 import type { Contexte, VueMesure } from '../lib/corpus/index.ts';
 
 interface Props {
@@ -15,9 +18,11 @@ interface Props {
   mesures: readonly VueMesure[];
   /** Lien « Changer le niveau de lecture » en fin de contenu (faux sur l'accueil : le sélecteur y est juste au-dessus). */
   rappel?: boolean;
+  /** Page thème : une description par niveau, sous les pastilles. Absent ailleurs : le balisage des autres pages ne bouge pas. */
+  descriptions?: boolean;
 }
 
-const { contexte, mesures, rappel = true } = Astro.props;
+const { contexte, mesures, rappel = true, descriptions = false } = Astro.props;
 const corpus = await getCorpus();
 ---
 <div class="lecteur" data-contexte={contexte.type} data-nb-mesures={mesures.length}>
@@ -25,16 +30,18 @@ const corpus = await getCorpus();
     <legend>Niveau de lecture</legend>
     {NIVEAUX.map((niveau) => (
       <span class="niveau">
-        <input type="radio" name="niveau" id={`niv-${niveau}`} value={niveau} checked={niveau === 'resume'} autocomplete="off" />
+        <input type="radio" name="niveau" id={`niv-${niveau}`} value={niveau} checked={niveau === 'resume'} aria-describedby={descriptions ? `niv-${niveau}-desc` : undefined} autocomplete="off" />
         <label for={`niv-${niveau}`}>{LIBELLES_NIVEAUX[niveau]}</label>
       </span>
     ))}
+    {descriptions && NIVEAUX.map((niveau) => <p class="niveau-desc" id={`niv-${niveau}-desc`}>{DESCRIPTIONS_NIVEAUX[niveau]}</p>)}
     <p id="niveaux-aide" class="aide">Ce choix s'applique à toutes les mesures de la page.</p>
     <p class="aide aide-sansjs">Sans JavaScript, votre choix n'est pas mémorisé d'une page à l'autre : il faut le refaire sur chaque page.</p>
     <p class="sr-only" role="status" data-niveau-annonce></p>
   </fieldset>
   <script is:inline set:html={niveauSource}></script>
   <div class="lecteur-contenu">
+    <slot name="commandes" />
     <ConcerneAine contexte={contexte} mesures={mesures} />
     <slot />
     <MotsExpliques termes={termesDe(mesures, corpus.glossaire)} />

@@ -1,0 +1,31 @@
+---
+// Recherche d'un thème ou d'un candidat (quick 261211-3qg), un seul composant sur l'accueil, /candidats/ et /themes/.
+// Tout le bloc est caché dans le HTML : sans JavaScript il n'apparaît pas (aucun champ mort), et le repli est la liste
+// complète déjà présente (/candidats/ et /themes/, liées depuis l'accueil). src/scripts/recherche.js, inclus ici après
+// le balisage, le montre en dernier. La liste des résultats possibles est du HTML : de vrais liens, cachés tant que la
+// saisie ne les retient pas, dans l'ordre de indexRecherche (thèmes puis candidats, alphabétique, jamais par pertinence).
+// Aucun nom écrit ici : tout vient du corpus. Le champ n'a ni name ni action, rien n'est mémorisé ni envoyé.
+// Le script est un enfant du bloc (et non un frère) : les enfants de main restent ceux que les pages énumèrent.
+import '../styles/recherche.css';
+import rechercheSource from '../scripts/recherche.js?raw';
+import { getCorpus } from '../lib/corpus/index.ts';
+import { INDICATION_RECHERCHE, LIBELLE_RECHERCHE, MOTS_RECHERCHE, indexRecherche } from '../lib/recherche.ts';
+
+const corpus = await getCorpus();
+const entrees = indexRecherche(corpus);
+---
+{entrees.length > 0 && (
+  <div class="recherche" data-recherche hidden>
+    <form class="recherche-form" role="search" aria-labelledby="recherche-etiquette">
+      <label class="recherche-etiquette" id="recherche-etiquette" for="recherche-champ">{LIBELLE_RECHERCHE}</label>
+      <input class="recherche-champ" id="recherche-champ" type="search" placeholder={INDICATION_RECHERCHE} autocomplete="off" autocapitalize="off" spellcheck="false" />
+    </form>
+    <p class="recherche-etat" role="status"></p>
+    <ul class="recherche-liste" role="list" hidden>
+      {entrees.map((e) => (
+        <li class="recherche-resultat" hidden><a href={e.url}>{e.nom}</a> <span class="recherche-type">{MOTS_RECHERCHE[e.type]}</span></li>
+      ))}
+    </ul>
+    <script is:inline set:html={rechercheSource}></script>
+  </div>
+)}

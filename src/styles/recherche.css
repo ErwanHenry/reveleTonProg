@@ -1,0 +1,93 @@
+/*
+  Recherche d'un thème ou d'un candidat (quick 261211-3qg). Tout le bloc est caché dans le HTML (attribut hidden) :
+  src/scripts/recherche.js le montre. Jetons de base.css seulement, aucune transition, aucun survol propre : le survol
+  des liens est celui de a:hover. Les résultats sont des liens, cachés un à un par l'attribut hidden : une règle
+  d'auteur sur display masquerait [hidden], d'où les règles explicites plus bas.
+*/
+
+.recherche {
+  margin: 1.5rem 0;
+}
+
+.recherche-etiquette {
+  display: block;
+  margin: 0 0 0.5rem;
+  color: var(--nuit);
+  font-size: var(--t-label);
+  font-weight: 600;
+}
+
+.recherche-champ {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  background: var(--carte);
+  color: var(--encre);
+  border: 2px solid var(--nuit);
+  border-radius: var(--rayon-bloc);
+  appearance: none;
+  font-family: inherit;
+  font-size: var(--t-corps);
+  line-height: 1.5;
+}
+
+.recherche-champ::placeholder {
+  color: var(--encre-douce);
+  opacity: 1;
+}
+
+/* Une ligne réservée : l'annonce du nombre de résultats ne fait pas sauter la page */
+.recherche-etat {
+  min-height: 1.5em;
+  margin: 0.5rem 0 0;
+  color: var(--encre-douce);
+  font-size: var(--t-label);
+}
+
+.recherche-liste {
+  margin: 0;
+  list-style: none;
+  border-top: 2px solid var(--nuit);
+}
+
+.recherche-liste[hidden],
+.recherche-liste li[hidden] {
+  display: none;
+}
+
+.recherche-resultat {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  border-bottom: 1px solid var(--bord-carte);
+}
+
+.recherche-resultat a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+
+.recherche-type {
+  flex: none;
+  color: var(--encre-douce);
+  font-size: var(--t-label);
+}
+
+@media (forced-colors: active) {
+  .recherche-champ {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+
+  .recherche-liste,
+  .recherche-resultat {
+    border-color: CanvasText;
+  }
+}

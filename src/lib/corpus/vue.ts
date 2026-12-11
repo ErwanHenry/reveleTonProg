@@ -31,6 +31,18 @@ export const LIBELLES_NIVEAUX = {
   aine: 'Gros caractères',
 } as const;
 
+/**
+ * Description d'une ligne de chaque niveau de lecture : définie ici une seule fois, lue par l'accueil (liste des
+ * quatre niveaux) et par la page d'un thème (description du niveau coché). Texte validé sur l'accueil, jamais réécrit
+ * à la main dans une page.
+ */
+export const DESCRIPTIONS_NIVEAUX = {
+  resume: 'Une phrase par mesure.',
+  detaille: 'Le coût annoncé, le calendrier, ce que le texte ne précise pas et la citation du programme.',
+  enfant: 'Des mots simples, avec les mots difficiles expliqués.',
+  aine: 'Un texte plus grand, et un bloc « Ce qui me concerne » qui renvoie vers les thèmes publiés touchant souvent les retraités.',
+} as const satisfies Record<(typeof NIVEAUX)[number], string>;
+
 export const LIBELLES_STATUT: Record<CodeStatut, string> = {
   declare: 'Candidature déclarée',
   primaire: 'Candidature à une primaire',

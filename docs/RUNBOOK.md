@@ -265,7 +265,7 @@ Le domaine n'est écrit qu'à un seul endroit : le champ `domaine:` de `config/s
 
 ### Modifier un script de src/scripts/
 
-Les empreintes CSP de `src/scripts/*.js` sont calculées au chargement de `astro.config.mjs`. Après une modification de `src/scripts/*.js`, redémarrer `astro dev` (`npm run dev`) : les empreintes calculées au chargement de la configuration ne suivent pas le fichier, et le navigateur refuserait le script modifié. Relancer ensuite `node scripts/render-caddy.ts` et commiter `deploy/caddy/site.caddy` : l'en-tête CSP du bloc porte les mêmes empreintes, et le test de dérive échoue tant qu'il n'est pas régénéré. Un script reste bloquant, sans attribut, et pèse au plus 2048 octets.
+Les empreintes CSP de `src/scripts/*.js` sont calculées au chargement de `astro.config.mjs`. Après une modification de `src/scripts/*.js`, redémarrer `astro dev` (`npm run dev`) : les empreintes calculées au chargement de la configuration ne suivent pas le fichier, et le navigateur refuserait le script modifié. Relancer ensuite `node scripts/render-caddy.ts` et commiter `deploy/caddy/site.caddy` : l'en-tête CSP du bloc porte les mêmes empreintes, et le test de dérive échoue tant qu'il n'est pas régénéré. Un script reste bloquant, sans attribut, et pèse au plus 2048 octets. Un script nouveau ou modifié (par exemple `src/scripts/recherche.js`, ADR-067) change l'en-tête CSP rendu : le bloc Caddy du serveur doit porter la nouvelle empreinte AVANT la mise en ligne du site. Sinon l'en-tête CSP du serveur bloque le script : la recherche reste cachée, sans panne (dégradation douce). Appliquer le bloc comme à l'ouverture : voir « Bloc Caddy (Phase 8) » et l'étape `site-public` de l'installateur, avec `ops/valider-caddy.sh`, `caddy validate` puis `caddy reload` dans cet ordre.
 
 ### Importer les statuts data.gouv
 
@@ -332,7 +332,7 @@ Chaque case « Non précisé » affiche « Non précisé dans les sources consul
 
 ### Relire un thème
 
-La relecture est la seule voie qui fait passer une mesure de `brouillon` à `relu` : l'outil local `npm run relecture` (ADR-059). L'automate passe par la même fonction `marquer` pour les mesures confirmées par ses deux agents (« Revue des mesures », ADR-067). Il écrit seulement `statut_relecture`, `relecteur` et `date_relecture` (mesure ou statut de candidat) ou `verifie_le` et `verifie_par` (case de couverture), en insérant ces lignes sans réécrire le fichier, puis il vérifie que rien d'autre n'a changé. Il n'est jamais déployé et le site ne le lit pas. **Aucun agent ne corrige le texte d'une mesure de lui-même** : une correction est une modification manuelle du YAML, faite par Erwan ou validée par lui, et la cible doit ensuite être relue de nouveau (état « à revoir », ci-dessous).
+La relecture est la seule voie qui fait passer une mesure de `brouillon` à `relu` : l'outil local `npm run relecture` (ADR-059). L'automate passe par la même fonction `marquer` pour les mesures confirmées par ses deux agents (« Revue des mesures », ADR-069). Il écrit seulement `statut_relecture`, `relecteur` et `date_relecture` (mesure ou statut de candidat) ou `verifie_le` et `verifie_par` (case de couverture), en insérant ces lignes sans réécrire le fichier, puis il vérifie que rien d'autre n'a changé. Il n'est jamais déployé et le site ne le lit pas. **Aucun agent ne corrige le texte d'une mesure de lui-même** : une correction est une modification manuelle du YAML, faite par Erwan ou validée par lui, et la cible doit ensuite être relue de nouveau (état « à revoir », ci-dessous).
 
 Cadre de travail : un worktree et une branche à part, pour que la relecture n'encombre pas `main`. Pousser la branche au moins une fois par séance (règle d'or : rien d'utile ne reste seulement sur le Mac plus de 24 h) et fusionner par pull request.
 
@@ -371,7 +371,7 @@ Le registre `relecture/journal.jsonl` garde, à chaque écriture de l'outil, l'e
 
 Une mesure passe en deux temps : `relu` (par Erwan ou le relecteur qu'il désigne, cible par cible, « Relire un thème », ou par les deux agents de l'automate, « Revue des mesures »), puis `publie` pour le thème entier, quand tout son périmètre est relu (ADR-059). Un thème n'est visible en production que s'il est `publie` **et** listé dans `config/publication.yml` (ADR-060).
 
-1. **Ouvrir le thème dans la liste blanche.** Ajouter son identifiant sous `themes_ouverts` de `config/publication.yml` (séquence en bloc, éléments indentés de deux espaces sous la clé), dans un commit dédié relu par Erwan : c'est une décision éditoriale, que l'outil ne prend jamais. Depuis le 2026-12-11, l'automate prend aussi cette décision seul pour un thème dont tout le périmètre est relu, dans les conditions strictes de « Ouverture des thèmes » (ADR-067) ; l'outil de relecture ne la prend jamais. `publier` refuse tant que le thème n'y est pas (« thème absent de config/publication.yml »).
+1. **Ouvrir le thème dans la liste blanche.** Ajouter son identifiant sous `themes_ouverts` de `config/publication.yml` (séquence en bloc, éléments indentés de deux espaces sous la clé), dans un commit dédié relu par Erwan : c'est une décision éditoriale, que l'outil ne prend jamais. Depuis le 2026-12-11, l'automate prend aussi cette décision seul pour un thème dont tout le périmètre est relu, dans les conditions strictes de « Ouverture des thèmes » (ADR-069) ; l'outil de relecture ne la prend jamais. `publier` refuse tant que le thème n'y est pas (« thème absent de config/publication.yml »).
 2. **Vérifier qu'il ne reste rien à relire** : `npm run relecture -- liste --theme <id>` doit afficher `reste 0`, sans note ouverte ni cible « à revoir ».
 3. **Essai à blanc puis publication** :
 
@@ -970,7 +970,7 @@ Un agent peut lancer `npm run veille`, `etat` et `preparer`, lire les rapports e
 
 ## Mise à jour autonome des statuts
 
-Phase 10.3, demandes d'Erwan du 2026-11-24 et du 2026-11-26 : les quatre gestes manuels qui suivent un changement de statut amont (décider, préparer, relire, publier) sont faits par une tâche planifiée sur le Mac, avec des contrôles qui s'arrêtent au moindre doute (ADR-065 ; revue des mesures et ouverture des thèmes depuis le 2026-12-11 : ADR-067, synthèse dans « Revue et ouverture automatiques »). Livrée désactivée : tant que le marqueur d'activation est absent, l'automate travaille à blanc.
+Phase 10.3, demandes d'Erwan du 2026-11-24 et du 2026-11-26 : les quatre gestes manuels qui suivent un changement de statut amont (décider, préparer, relire, publier) sont faits par une tâche planifiée sur le Mac, avec des contrôles qui s'arrêtent au moindre doute (ADR-065 ; revue des mesures et ouverture des thèmes depuis le 2026-12-11 : ADR-069, synthèse dans « Revue et ouverture automatiques »). Livrée désactivée : tant que le marqueur d'activation est absent, l'automate travaille à blanc.
 
 ### Ce que fait l'automate
 
@@ -1116,7 +1116,7 @@ Tant que la ligne `--auto` n'a pas disparu d'`authorized_keys` (étape 3), ne ja
 
 Synthèse des trois sections qui suivent (« Reprise des brouillons », « Revue des mesures », « Ouverture des thèmes ») ; les détails restent dans ces sections.
 
-**Décision.** Le 2026-12-11, Erwan a écrit « I want automatic review », puis a choisi « Review, then open themes ». Le 2026-12-12, il a précisé : strict d'abord, l'écartement de mesures reste désactivé. Ces décisions renversent, pour la relecture des mesures et l'ouverture des thèmes, la ligne « niveau 3, écarté par Erwan » du 2026-11-26 (phase 10.3, hors périmètre). La rédaction des mesures reste hors de l'automate. ADR-067. Livraison : PR A (#42, revue des mesures), PR B (#44, ouverture des thèmes), PR C (cette documentation).
+**Décision.** Le 2026-12-11, Erwan a écrit « I want automatic review », puis a choisi « Review, then open themes ». Le 2026-12-12, il a précisé : strict d'abord, l'écartement de mesures reste désactivé. Ces décisions renversent, pour la relecture des mesures et l'ouverture des thèmes, la ligne « niveau 3, écarté par Erwan » du 2026-11-26 (phase 10.3, hors périmètre). La rédaction des mesures reste hors de l'automate. ADR-069. Livraison : PR A (#42, revue des mesures), PR B (#44, ouverture des thèmes), PR C (cette documentation).
 
 **De bout en bout.** En mode publication seulement, un passage enchaîne, dans cet ordre :
 
@@ -1178,7 +1178,7 @@ Demande d'Erwan du 2026-12-08 (quick 261208-gbf) : un statut que l'automate avai
 
 ### Revue des mesures
 
-Demande d'Erwan du 2026-12-11 (quick 261211-3o6, PR A ; décision datée et synthèse dans « Revue et ouverture automatiques », ADR-067) : l'automate fait relire par les deux mêmes agents d'IA les mesures en `brouillon` et marque `relu` celles qu'ils confirment. Une mesure `relu` n'est pas visible en production : seul `publie` l'est, et aucune règle d'équité ni de publication ne change. Fail-closed : tout doute laisse la mesure en brouillon, jamais l'inverse.
+Demande d'Erwan du 2026-12-11 (quick 261211-3o6, PR A ; décision datée et synthèse dans « Revue et ouverture automatiques », ADR-069) : l'automate fait relire par les deux mêmes agents d'IA les mesures en `brouillon` et marque `relu` celles qu'ils confirment. Une mesure `relu` n'est pas visible en production : seul `publie` l'est, et aucune règle d'équité ni de publication ne change. Fail-closed : tout doute laisse la mesure en brouillon, jamais l'inverse.
 
 - **Moment** : mode publication seulement, après la mise en ligne de `main` et la reprise des statuts, et seulement si ni le jeu ni la reprise n'ont commité : au plus un commit par passage. Aucune mesure en brouillon : ni `fetch` ni lecture de la version en ligne de plus.
 - **Contrôles déterministes avant tout appel** (gratuits) : source primaire (type et auteur du schéma), datée, de la personne ; archive présente, sous `archives/`, de taille bornée, sha256 identique ; `texte_source` et `chiffrage.texte` retrouvés mot pour mot dans l'archive ; quatre niveaux présents ; personne dans le périmètre d'équité ; thème existant ; aucune note ouverte ; aucune ligne `mesure:<id>` déjà au journal de relecture ; mots interdits et verbes connotés, citations entre guillemets comprises ; chaque nombre, nombre en lettres, quantité (dizaine, moitié, ordinaux...) et nom de mois du titre et des quatre niveaux présent dans `texte_source` ou `chiffrage.texte` (comparaison stricte, plus stricte que le validateur, qui ne donne parfois qu'un avertissement) ; aucune erreur ni aucun avertissement du validateur sur la mesure ou sa source, sauf `LISIBILITE_ENFANT_FAIBLE`. Une mesure correcte peut donc rester en brouillon ; une mesure douteuse n'est jamais envoyée aux agents.
@@ -1195,7 +1195,7 @@ Demande d'Erwan du 2026-12-11 (quick 261211-3o6, PR A ; décision datée et synt
 
 ### Ouverture des thèmes
 
-Demande d'Erwan du 2026-12-11 (quick 261211-4n4, PR B, choix « Review, then open themes » ; 2026-12-12 : mode strict d'abord ; décision datée et synthèse dans « Revue et ouverture automatiques », ADR-067) : l'automate ouvre lui-même au public un thème fermé dont tout le périmètre est relu, sans geste humain. Fail-closed : une mesure correcte peut rester cachée, jamais l'inverse ; dans le doute, rien n'est ouvert.
+Demande d'Erwan du 2026-12-11 (quick 261211-4n4, PR B, choix « Review, then open themes » ; 2026-12-12 : mode strict d'abord ; décision datée et synthèse dans « Revue et ouverture automatiques », ADR-069) : l'automate ouvre lui-même au public un thème fermé dont tout le périmètre est relu, sans geste humain. Fail-closed : une mesure correcte peut rester cachée, jamais l'inverse ; dans le doute, rien n'est ouvert.
 
 - **Moment** : mode publication seulement, après la mise en ligne de `main`, la reprise des statuts et la revue des mesures, et seulement si ni l'une ni l'autre n'a commité ni n'a de réserve à dire : un commit et une alerte par passage au plus ; sinon l'ouverture attend le passage suivant. Gel des scrutins : rien. Aucun thème fermé : ni `fetch` ni lecture de la version en ligne de plus. Au plus un thème ouvert par passage, le premier prêt dans l'ordre des identifiants.
 - **Conditions strictes** : un thème est prêt seulement si `publier` l'accepterait tel quel (mêmes contrôles que la commande humaine) : toutes ses mesures du périmètre d'équité `relu`, aucune en brouillon, aucune « à revoir », aucune note ouverte, statuts retenus et cases de couverture relus, aucune alerte `ARCHIVE_WAYBACK_ABSENTE`, aucune erreur de validation du thème, au moins une mesure à publier ; puis la validation de production après écriture doit être verte.

@@ -1444,7 +1444,48 @@ describe('documentation (quick 261201-wmq) : sortie des thèmes après un désis
   });
 });
 
-// Quick 261211-c19 : documentation de la revue et de l'ouverture automatiques (PR C, ADR-067).
+// Quick 261211-3qg : recherche d'un thème ou d'un candidat (ADR-067).
+describe('documentation (quick 261211-3qg) : recherche d’un thème ou d’un candidat', () => {
+  it('ADR-067 : unique, après l’ADR-066 et avant les dépendances externes, rubriques et mots clés', () => {
+    assert.equal((architecture.match(/^### ADR-067 : /gm) ?? []).length, 1);
+    const position = (n: string): number => architecture.search(new RegExp(`^### ADR-${n} : `, 'm'));
+    assert.ok(position('066') < position('067'));
+    assert.ok(position('067') < architecture.indexOf('## Dépendances externes critiques'));
+    const adr = sectionAdr('067');
+    assert.ok(adr.split('\n')[0]?.includes('recherche d'));
+    for (const rubrique of ['**Contexte**', '**Décision**', '**Conséquence**']) assert.ok(adr.includes(rubrique), `ADR-067 sans ${rubrique}`);
+    for (const needle of ['Index en HTML plutôt qu', 'Repli sans JavaScript', 'ni `name` ni `action`', 'Même ensemble que `/candidats/`', 'Ordre non classé', 'render-caddy.ts', 'AVANT la mise en ligne', 'dégradation douce', 'RUNBOOK']) {
+      assert.ok(adr.includes(needle), `ADR-067 doit contenir « ${needle} »`);
+    }
+    assert.doesNotMatch(adr, /[–—]/);
+    assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
+  });
+
+  it('RUNBOOK : la section des scripts dit que le bloc Caddy du serveur doit porter la nouvelle empreinte avant la mise en ligne', () => {
+    const s = sectionRunbook('Modifier un script de src/scripts/');
+    for (const needle of ['AVANT la mise en ligne', 'ADR-067', 'Bloc Caddy (Phase 8)', 'site-public', 'caddy reload']) assert.ok(s.includes(needle), `section des scripts : « ${needle} » manquant`);
+    assert.doesNotMatch(s, /[–—]/);
+  });
+});
+
+describe('documentation (quick 261211-dei) : bloc de commandes de la page thème', () => {
+  it('ADR-068 : unique, après l’ADR-067 et avant les dépendances externes, rubriques et mots clés', () => {
+    assert.equal((architecture.match(/^### ADR-068 : /gm) ?? []).length, 1);
+    const position = (n: string): number => architecture.search(new RegExp(`^### ADR-${n} : `, 'm'));
+    assert.ok(position('067') < position('068'));
+    assert.ok(position('068') < architecture.indexOf('## Dépendances externes critiques'));
+    const adr = sectionAdr('068');
+    assert.ok(adr.split('\n')[0]?.includes('une barre'));
+    for (const rubrique of ['**Contexte**', '**Décision**', '**Conséquence**']) assert.ok(adr.includes(rubrique), `ADR-068 sans ${rubrique}`);
+    for (const needle of ['Une barre plutôt que quatre blocs', 'DESCRIPTIONS_NIVEAUX', 'Aucun ordre CSS', '`commandes`', 'bouton à bord net', 'agents simulés', '2 681 octets', 'Deux propositions de texte']) {
+      assert.ok(adr.includes(needle) || adr.toLowerCase().includes(needle.toLowerCase()), `ADR-068 doit contenir « ${needle} »`);
+    }
+    assert.doesNotMatch(adr, /[–—]/);
+    assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
+  });
+});
+
+// Quick 261211-c19 : documentation de la revue et de l'ouverture automatiques (PR C, ADR-069 ; numéro 067 pris par la recherche, quick 261211-3qg).
 describe('documentation (quick 261211-c19) : revue et ouverture automatiques', () => {
   const titre = 'Revue et ouverture automatiques';
   const statuts = sectionRunbook('Mise à jour autonome des statuts');
@@ -1456,14 +1497,14 @@ describe('documentation (quick 261211-c19) : revue et ouverture automatiques', (
     return fin < 0 ? corps : corps.slice(0, fin);
   };
   const s = sousStatuts(titre);
-  const adr067 = (): string => sectionAdr('067');
+  const adr069 = (): string => sectionAdr('069');
 
   it('sous-section unique, entre « Pannes » et « Reprise des brouillons », décision citée et datée', () => {
     assert.equal((runbook.match(/^### Revue et ouverture automatiques$/gm) ?? []).length, 1);
     const i = statuts.indexOf(`\n### ${titre}\n`);
     assert.ok(statuts.indexOf('\n### Pannes\n') < i, 'après « Pannes »');
     assert.ok(i < statuts.indexOf('\n### Reprise des brouillons\n'), 'avant « Reprise des brouillons »');
-    for (const x of ['2026-12-11', '2026-12-12', '« I want automatic review »', '« Review, then open themes »', "strict d'abord", 'niveau 3', 'ADR-067']) {
+    for (const x of ['2026-12-11', '2026-12-12', '« I want automatic review »', '« Review, then open themes »', "strict d'abord", 'niveau 3', 'ADR-069']) {
       assert.ok(s.includes(x), `« ${x} » absent de « ${titre} »`);
     }
   });
@@ -1519,18 +1560,18 @@ describe('documentation (quick 261211-c19) : revue et ouverture automatiques', (
     assert.ok(sousStatuts('Règle pour les agents').includes('ecartement_autorise'));
   });
 
-  it('ADR-067 : unique, après ADR-066, avant les dépendances externes, rubriques et mots clés', () => {
-    assert.equal((architecture.match(/^### ADR-067 : /gm) ?? []).length, 1);
+  it('ADR-069 : unique, après ADR-068, avant les dépendances externes, rubriques et mots clés', () => {
+    assert.equal((architecture.match(/^### ADR-069 : /gm) ?? []).length, 1);
     const position = (n: string): number => architecture.search(new RegExp(`^### ADR-${n} : `, 'm'));
-    assert.ok(position('066') < position('067'));
-    assert.ok(position('067') < architecture.indexOf('## Dépendances externes critiques'));
-    const adr = adr067();
-    for (const rubrique of ['- **Contexte** :', '- **Décision** :', '- **Conséquence** :']) assert.ok(adr.includes(rubrique), `ADR-067 sans ${rubrique}`);
+    assert.ok(position('068') < position('069'));
+    assert.ok(position('069') < architecture.indexOf('## Dépendances externes critiques'));
+    const adr = adr069();
+    for (const rubrique of ['- **Contexte** :', '- **Décision** :', '- **Conséquence** :']) assert.ok(adr.includes(rubrique), `ADR-069 sans ${rubrique}`);
     for (const x of ['I want automatic review', 'Review, then open themes', '2026-12-12', 'niveau 3', 'revue_mesures_active', 'ouverture_automatique', 'ecartement_autorise', 'citation']) {
-      assert.ok(adr.includes(x), `ADR-067 doit contenir « ${x} »`);
+      assert.ok(adr.includes(x), `ADR-069 doit contenir « ${x} »`);
     }
     assert.ok(adr.toLowerCase().includes('risque accepté'));
-    for (const n of ['059', '060', '065']) assert.ok(sectionAdr(n).includes('ADR-067'), `ADR-${n} sans renvoi à ADR-067`);
+    for (const n of ['059', '060', '065']) assert.ok(sectionAdr(n).includes('ADR-069'), `ADR-${n} sans renvoi à ADR-069`);
   });
 
   it('suivi : CONTEXT de la phase 10.3 et REQUIREMENTS annotés', () => {
@@ -1538,8 +1579,8 @@ describe('documentation (quick 261211-c19) : revue et ouverture automatiques', (
     assert.ok(read('.planning/REQUIREMENTS.md').includes('renversé le 2026-12-11'));
   });
 
-  it('hygiène : ni tiret long ni mot interdit dans la sous-section et dans ADR-067', () => {
-    for (const texte of [s, adr067()]) {
+  it('hygiène : ni tiret long ni mot interdit dans la sous-section et dans ADR-069', () => {
+    for (const texte of [s, adr069()]) {
       assert.doesNotMatch(texte, /[\u2013\u2014]/);
       assert.deepEqual(motsInterdits(texte, { exempterCitations: false }), []);
     }
