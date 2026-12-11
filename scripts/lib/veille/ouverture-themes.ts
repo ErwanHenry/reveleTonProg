@@ -100,6 +100,8 @@ export interface EvaluationTheme {
   /** Prêt : mesures à publier ; sinon mesures du périmètre sur le thème. */
   mesures: number;
   caseMesures: string[];
+  /** Prêt : ids des mesures qui passeront de relu à publie (garde de périmètre) ; sinon []. */
+  aPublier: string[];
   ecartees: string[];
   bloqueurs: Bloqueur[];
   bloqueVie: boolean;
@@ -259,17 +261,17 @@ function evaluerUn(d: Donnees, theme: string, etat: EtatTheme): EvaluationTheme 
   };
   const { a, caseMesures } = analyser([]);
   if (a.refus.length === 0 && a.aPublier.length > 0 && etat.candidats.length > 0) {
-    return { theme, pret: true, mesures: a.aPublier.length, caseMesures, ecartees: [], bloqueurs: [], bloqueVie: false, empreinte: null };
+    return { theme, pret: true, mesures: a.aPublier.length, caseMesures, aPublier: a.aPublier.map((m) => m.id).sort(), ecartees: [], bloqueurs: [], bloqueVie: false, empreinte: null };
   }
   const bloqueurs = bloqueursDe(d, theme, etat, a.refus);
   const bloqueVie = total > 0 && bloqueurs.length > 0 && bloqueurs.every((b) => b.definitif);
-  const ev: EvaluationTheme = { theme, pret: false, mesures: total, caseMesures, ecartees: [], bloqueurs, bloqueVie, empreinte: bloqueVie ? empreinteBlocage(bloqueurs) : null };
+  const ev: EvaluationTheme = { theme, pret: false, mesures: total, caseMesures, aPublier: [], ecartees: [], bloqueurs, bloqueVie, empreinte: bloqueVie ? empreinteBlocage(bloqueurs) : null };
   if (d.o.ecartementAutorise) {
     const ecartees = choisirEcartement(ev, etat);
     if (ecartees.length > 0) {
       const b = analyser(ecartees);
       if (b.a.refus.length === 0 && b.a.aPublier.length > 0) {
-        return { theme, pret: true, mesures: b.a.aPublier.length, caseMesures: b.caseMesures, ecartees, bloqueurs: [], bloqueVie: false, empreinte: null };
+        return { theme, pret: true, mesures: b.a.aPublier.length, caseMesures: b.caseMesures, aPublier: b.a.aPublier.map((m) => m.id).sort(), ecartees, bloqueurs: [], bloqueVie: false, empreinte: null };
       }
     }
   }
@@ -306,7 +308,7 @@ export function evaluerThemes(racine: string, o: OptionsEvaluation): EvaluationT
       out.push(evaluerUn(d, theme, etat));
     } catch {
       const bloqueurs: Bloqueur[] = [{ cible: `theme:${theme}`, raison: 'illisible', definitif: true }];
-      out.push({ theme, pret: false, mesures: 0, caseMesures: [], ecartees: [], bloqueurs, bloqueVie: true, empreinte: empreinteBlocage(bloqueurs) });
+      out.push({ theme, pret: false, mesures: 0, caseMesures: [], aPublier: [], ecartees: [], bloqueurs, bloqueVie: true, empreinte: empreinteBlocage(bloqueurs) });
     }
   }
   return out;

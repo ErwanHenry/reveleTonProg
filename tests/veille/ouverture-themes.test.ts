@@ -224,6 +224,7 @@ describe('choisirEcartement (quick 261211-4n4, OUV-7, pur)', () => {
     pret: false,
     mesures: 5,
     caseMesures: [],
+    aPublier: [],
     ecartees: [],
     bloqueurs: bloqueurs.map(([id, raison, definitif]) => ({ cible: `mesure:${id}`, raison, definitif: definitif ?? true })),
     bloqueVie: true,
