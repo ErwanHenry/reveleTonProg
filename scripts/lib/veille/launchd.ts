@@ -87,6 +87,16 @@ until /usr/bin/curl --silent --head --max-time 5 --output /dev/null https://gith
   if [ "$ESSAI" -ge 30 ]; then echo "réseau absent après 30 essais : le passage continue hors ligne"; break; fi
   sleep 10
 done
+# Les tests d'un passage échouent sur un Mac occupé (tests d'autres projets) : attendre une charge moyenne sur 5 min sous 10
+# et aucun pytest (2 h au plus, une vérification par minute), puis continuer quoi qu'il arrive.
+CALME=0
+while [ "$CALME" -lt 120 ]; do
+  CHARGE=$(/usr/sbin/sysctl -n vm.loadavg | /usr/bin/awk '{print int($3)}')
+  if [ "$CHARGE" -lt 10 ] && ! /usr/bin/pgrep -f pytest >/dev/null 2>&1; then break; fi
+  CALME=$((CALME + 1))
+  sleep 60
+done
+if [ "$CALME" -gt 0 ]; then echo "attente d'un Mac calme : $CALME min (charge 5 min $CHARGE)"; fi
 if ! git -C "$DEPOT" fetch --quiet origin; then echo "fetch impossible : passage hors ligne"; fi
 if [ ! -e "$ARBRE/.git" ]; then
   git -C "$DEPOT" worktree add --detach --quiet "$ARBRE" "$REFERENCE"
