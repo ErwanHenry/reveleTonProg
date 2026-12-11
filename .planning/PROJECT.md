@@ -59,7 +59,7 @@ Milestone v1.1 en cours : voir « Current Milestone » ; les exigences détaill�
 - Contenu pilote réel, collecté par agent sur sources primaires, en statut `brouillon` : Erwan relit avant passage en `publie`.
 - Sources de référence : data.gouv (statuts sourcés, Repère 2027, 2027etmoi), Conseil constitutionnel, Commission des sondages, sites officiels des candidats.
 - VPS Hetzner `ubuntu-4gb-nbg1-2` saturé (RAM 3,7 Go, disque 90 % en juillet 2026) : décision d'Erwan attendue pour le Lot 3 (libérer ou monter en gamme).
-- Brouillons rédigés avec l'aide d'un modèle de langage, relus par Erwan avant publication (dit sur Qui sommes-nous et Méthode).
+- Brouillons rédigés avec l'aide d'un modèle de langage, relus par Erwan avant publication (dit sur Qui sommes-nous et Méthode). Depuis le 2026-12-11 : relecture automatique par deux agents d'IA et ouverture automatique des thèmes (ADR-069).
 - Critère « < 1 s sur 4G » : deux profils publiés (latence 150 ms sous 1 s ; Slow 4G Lighthouse sous 1,5 s), lecture à trancher par Erwan.
 
 ## Constraints
@@ -82,7 +82,7 @@ Milestone v1.1 en cours : voir « Current Milestone » ; les exigences détaill�
 | Nom repo `reveleTonProg` | Préférence d'Erwan, remplace le nom de travail « Le Vestiaire des programmes » | ✓ Good (dépôt public le 2026-11-04) |
 | Milestone v1.0 = lots 1+2 | Lots 3+ dépendent du domaine/VPS ou sont gros | ✓ Good : livré en 2 jours |
 | Bascule de niveau en CSS (radio + `:has()`) + JS d'amélioration | M1 doit marcher sans JS et sans rechargement | ✓ Good ; coût : un script externe bloquant, cause du dépassement en Slow 4G |
-| Contenu réel en brouillon, relu par Erwan | Règle « rien d'inventé », relecture humaine obligatoire (palier C) | — Pending : relecture à faire |
+| Contenu réel en brouillon, relu par Erwan | Règle « rien d'inventé », relecture humaine obligatoire (palier C) ; renversé le 2026-12-11 (ADR-069) | — Pending : relecture à faire |
 | Test croisé simulé par agents, journal livré | Pas de vrais lecteurs disponibles avant le Lot 3 | ⚠ Revisit : utile (8 constats), à compléter par de vrais lecteurs |
 | Dépôt d'archives binaires séparé et privé | Données lourdes et parfois personnelles hors du dépôt public | ✓ Good |
 

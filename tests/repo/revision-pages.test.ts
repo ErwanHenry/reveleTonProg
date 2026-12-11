@@ -35,7 +35,9 @@ const PAGES: Page[] = [
   // Puis le 2026-11-22 (audit 09-13, textes validés par Erwan) : mesure 4G « sur le site public » ; personnes qui ne se
   // présentent pas affichées une fois leur statut relu ; puis, après la vérification de la phase 9 : rôle de l'éditeur
   // (règles de relecture, cas soumis), source « du candidat, de sa candidature ou de son parti », pressentis.
-  { fichier: 'src/pages/methode.astro', revision: '2026-11-22', empreinte: '900098e0981c11a2', extra: () => JSON.stringify(CATALOGUE) },
+  // Texte modifié le 2026-12-11 (quick 261211-c19) : puce « Limites connues » sur la relecture automatique par deux
+  // agents d'IA, texte public à valider par Erwan ; puis correctif de reflux à 320 px (aucun mot de plus de 12 lettres).
+  { fichier: 'src/pages/methode.astro', revision: '2026-12-11', empreinte: 'd5dcb6eadde250b2', extra: () => JSON.stringify(CATALOGUE) },
 ];
 
 /** Gabarit sans commentaires JSX ({/* … *\/}), sans commentaires de ligne du frontmatter et sans la ligne REVISION. */

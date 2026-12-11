@@ -228,8 +228,27 @@ export default function methode(ctx: ContexteSite): void {
       }
     });
 
-    it('PUB-03 : la page dit que chaque mesure publiée indique qui l\'a relue et à quelle date', () => {
-      assert.ok(txt(page()).includes("Chaque mesure publiée indique qui l'a relue et à quelle date."));
+    it('PUB-03 : la page dit que chaque mesure publiée indique qui l\'a relue et à quelle date, et la relecture par deux agents', () => {
+      const t = txt(page());
+      assert.ok(t.includes("Chaque mesure publiée indique qui l'a relue et à quelle date."));
+      // Quick 261211-c19 : relecture automatique par deux agents d'IA, sans lecture humaine de chaque mesure.
+      assert.ok(t.includes("l'un vérifie les textes, l'autre cherche ce qui les contredit"));
+      assert.ok(t.includes('Aucun humain ne lit chaque mesure avant sa mise en ligne.'));
+      assert.ok(t.includes('peut retirer un thème ou une mesure'));
+      assert.ok(!t.includes("second agent d'intelligence artificielle"));
+      // La phrase d'écartement reste dans le RUNBOOK (« Textes publics prêts ») tant qu'Erwan ne l'a pas validée.
+      assert.ok(!t.includes('peut être laissée de côté'));
+    });
+
+    // Quick 261211-c19 : à 320 px et texte à 160 %, un mot de plus de 12 lettres dans la puce de la relecture ne passe
+    // pas à la ligne (« contradicteur » a donné 323 > 320 dans e2e/texte.spec.ts). Lecture de la source seule, sans build.
+    it('source de la page : aucun mot de plus de 12 lettres dans la puce de la relecture (reflux à 320 px)', () => {
+      const src = fs.readFileSync(path.join(ctx.repoRoot, 'src/pages/methode.astro'), 'utf8');
+      const puce = src.split('\n').find((l) => l.includes("Chaque mesure publiée indique qui l'a relue et à quelle date."));
+      assert.ok(puce, 'puce de la relecture absente');
+      const mots = puce.replace(/<[^>]+>/g, ' ').match(/[\p{L}]+/gu) ?? [];
+      const longs = mots.filter((m) => m.length > 12);
+      assert.deepEqual(longs, [], `mots de plus de 12 lettres : ${longs.join(', ')}`);
     });
 
     it('source de la page : aucun mot interdit ni nombre en dur', () => {

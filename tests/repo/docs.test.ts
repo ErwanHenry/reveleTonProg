@@ -20,6 +20,8 @@ import { DELAI_CI_MS, DELAI_CI_REESSAI_MS } from '../../scripts/lib/veille/auto.
 import { REPRISES_MAX_PAR_PASSAGE, TENTATIVES_MAX } from '../../scripts/lib/veille/reprise-brouillons.ts';
 import { BUDGET_REVUE_MESURES_USD, REVUE_MESURES_MAX_PAR_PASSAGE, REVUE_TENTATIVES_MAX } from '../../scripts/lib/veille/revue-mesures.ts';
 import { MESSAGE_EN_COURS, MESSAGE_ETRANGER } from '../../scripts/lib/ports-e2e.ts';
+import { SEUILS_ECARTEMENT, SUJET_OUVERTURE } from '../../scripts/lib/veille/ouverture-themes.ts';
+import { RELECTEUR_MESURES } from '../../scripts/lib/veille/ecriture-auto.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (f: string): string => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -1480,5 +1482,107 @@ describe('documentation (quick 261211-dei) : bloc de commandes de la page thème
     }
     assert.doesNotMatch(adr, /[–—]/);
     assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
+  });
+});
+
+// Quick 261211-c19 : documentation de la revue et de l'ouverture automatiques (PR C, ADR-069 ; numéro 067 pris par la recherche, quick 261211-3qg).
+describe('documentation (quick 261211-c19) : revue et ouverture automatiques', () => {
+  const titre = 'Revue et ouverture automatiques';
+  const statuts = sectionRunbook('Mise à jour autonome des statuts');
+  const sousStatuts = (t: string): string => {
+    const m = statuts.match(new RegExp(`^### ${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
+    assert.ok(m && m.index !== undefined, `sous-section « ${t} » absente de « Mise à jour autonome des statuts »`);
+    const corps = statuts.slice(m.index + m[0].length);
+    const fin = corps.search(/^### /m);
+    return fin < 0 ? corps : corps.slice(0, fin);
+  };
+  const s = sousStatuts(titre);
+  const adr069 = (): string => sectionAdr('069');
+
+  it('sous-section unique, entre « Pannes » et « Reprise des brouillons », décision citée et datée', () => {
+    assert.equal((runbook.match(/^### Revue et ouverture automatiques$/gm) ?? []).length, 1);
+    const i = statuts.indexOf(`\n### ${titre}\n`);
+    assert.ok(statuts.indexOf('\n### Pannes\n') < i, 'après « Pannes »');
+    assert.ok(i < statuts.indexOf('\n### Reprise des brouillons\n'), 'avant « Reprise des brouillons »');
+    for (const x of ['2026-12-11', '2026-12-12', '« I want automatic review »', '« Review, then open themes »', "strict d'abord", 'niveau 3', 'ADR-069']) {
+      assert.ok(s.includes(x), `« ${x} » absent de « ${titre} »`);
+    }
+  });
+
+  it('interrupteurs et retour arrière d’un thème', () => {
+    for (const x of ['revue_mesures_active', 'ouverture_automatique', 'ecartement_autorise', 'auto-desactive', 'npm run relecture -- retirer --theme <id> --relecteur <nom>', 'PUBLICATION_THEME_NON_OUVERT', 'themes_ouverts']) {
+      assert.ok(s.includes(x), `« ${x} » absent de « ${titre} »`);
+    }
+  });
+
+  it('ce qui n’est pas automatisé et la limite de la garantie', () => {
+    for (const x of ['rédaction', 'choix des sources', "ouverture d'un thème bloqué", "pas que les textes du site n'ajoutent rien", "moins forte qu'une lecture humaine", 'Risque accepté']) {
+      assert.ok(s.includes(x), `« ${x} » absent de « ${titre} »`);
+    }
+  });
+
+  it('renvois vers des sections qui existent', () => {
+    for (const t of ['Reprise des brouillons', 'Revue des mesures', 'Ouverture des thèmes', 'Codes et alertes', "Interrupteur d'arrêt", "Retrait d'urgence d'une mesure (moins d'une heure)"]) {
+      assert.ok(s.includes(`« ${t} »`), `renvoi « ${t} » absent`);
+      assert.match(runbook, new RegExp(`^### ${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'), `section « ${t} » absente du RUNBOOK`);
+    }
+  });
+
+  it('constantes citées conformes au code et à la configuration', () => {
+    for (const x of ['15 mesures', '3 USD', '3 essais', '20 %', 'moitié', "deux agents d'IA Claude"]) {
+      assert.ok(s.includes(x), `« ${x} » absent de « ${titre} »`);
+    }
+    assert.equal(REVUE_MESURES_MAX_PAR_PASSAGE, 15);
+    assert.equal(BUDGET_REVUE_MESURES_USD, 3);
+    assert.equal(REVUE_TENTATIVES_MAX, 3);
+    assert.equal(SEUILS_ECARTEMENT.partThemeMax, 0.2);
+    assert.equal(SEUILS_ECARTEMENT.partPersonneMax, 0.5);
+    assert.equal(RELECTEUR_MESURES, "deux agents d'IA Claude");
+    assert.equal(SUJET_OUVERTURE('x'), 'publication(theme): x');
+    const automate = read('config/automate.yml');
+    assert.match(automate, /^ouverture_automatique: true$/m);
+    assert.match(automate, /^ecartement_autorise: false$/m);
+  });
+
+  it('textes publics prêts : phrase d’écartement dans le RUNBOOK, jamais sur la page Méthode', () => {
+    assert.ok(s.includes('#### Textes publics prêts'));
+    const phrase = "peut être laissée de côté à l'ouverture d'un thème";
+    assert.ok(s.includes(phrase), 'phrase d’écartement absente du RUNBOOK');
+    assert.ok(!read('src/pages/methode.astro').includes(phrase), 'phrase d’écartement présente sur la page Méthode');
+  });
+
+  it('plus de passage contraire, questions 8 à 12, règle des agents', () => {
+    assert.doesNotMatch(runbook, /rest(?:e|ent) relu(?:e)?s? par Erwan/);
+    assert.ok(!runbook.includes('viendront avec la PR C'));
+    const q = sousStatuts('Questions à confirmer par Erwan');
+    for (const x of ['Douze questions', '8.', '12.', '20 %', 'Textes publics prêts']) assert.ok(q.includes(x), `« ${x} » absent des questions`);
+    assert.ok(q.toLowerCase().includes('relecteur public'), '« relecteur public » absent des questions');
+    assert.ok(sousStatuts('Règle pour les agents').includes('ecartement_autorise'));
+  });
+
+  it('ADR-069 : unique, après ADR-068, avant les dépendances externes, rubriques et mots clés', () => {
+    assert.equal((architecture.match(/^### ADR-069 : /gm) ?? []).length, 1);
+    const position = (n: string): number => architecture.search(new RegExp(`^### ADR-${n} : `, 'm'));
+    assert.ok(position('068') < position('069'));
+    assert.ok(position('069') < architecture.indexOf('## Dépendances externes critiques'));
+    const adr = adr069();
+    for (const rubrique of ['- **Contexte** :', '- **Décision** :', '- **Conséquence** :']) assert.ok(adr.includes(rubrique), `ADR-069 sans ${rubrique}`);
+    for (const x of ['I want automatic review', 'Review, then open themes', '2026-12-12', 'niveau 3', 'revue_mesures_active', 'ouverture_automatique', 'ecartement_autorise', 'citation']) {
+      assert.ok(adr.includes(x), `ADR-069 doit contenir « ${x} »`);
+    }
+    assert.ok(adr.toLowerCase().includes('risque accepté'));
+    for (const n of ['059', '060', '065']) assert.ok(sectionAdr(n).includes('ADR-069'), `ADR-${n} sans renvoi à ADR-069`);
+  });
+
+  it('suivi : CONTEXT de la phase 10.3 et REQUIREMENTS annotés', () => {
+    assert.ok(read('.planning/phases/10.3-mise-a-jour-autonome-des-statuts/10.3-CONTEXT.md').includes('Renversé le 2026-12-11'));
+    assert.ok(read('.planning/REQUIREMENTS.md').includes('renversé le 2026-12-11'));
+  });
+
+  it('hygiène : ni tiret long ni mot interdit dans la sous-section et dans ADR-069', () => {
+    for (const texte of [s, adr069()]) {
+      assert.doesNotMatch(texte, /[\u2013\u2014]/);
+      assert.deepEqual(motsInterdits(texte, { exempterCitations: false }), []);
+    }
   });
 });

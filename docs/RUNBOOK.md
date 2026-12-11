@@ -332,7 +332,7 @@ Chaque case « Non précisé » affiche « Non précisé dans les sources consul
 
 ### Relire un thème
 
-La relecture est la seule voie qui fait passer une mesure de `brouillon` à `relu` : l'outil local `npm run relecture` (ADR-059). Il écrit seulement `statut_relecture`, `relecteur` et `date_relecture` (mesure ou statut de candidat) ou `verifie_le` et `verifie_par` (case de couverture), en insérant ces lignes sans réécrire le fichier, puis il vérifie que rien d'autre n'a changé. Il n'est jamais déployé et le site ne le lit pas. **Aucun agent ne corrige le texte d'une mesure de lui-même** : une correction est une modification manuelle du YAML, faite par Erwan ou validée par lui, et la cible doit ensuite être relue de nouveau (état « à revoir », ci-dessous).
+La relecture est la seule voie qui fait passer une mesure de `brouillon` à `relu` : l'outil local `npm run relecture` (ADR-059). L'automate passe par la même fonction `marquer` pour les mesures confirmées par ses deux agents (« Revue des mesures », ADR-069). Il écrit seulement `statut_relecture`, `relecteur` et `date_relecture` (mesure ou statut de candidat) ou `verifie_le` et `verifie_par` (case de couverture), en insérant ces lignes sans réécrire le fichier, puis il vérifie que rien d'autre n'a changé. Il n'est jamais déployé et le site ne le lit pas. **Aucun agent ne corrige le texte d'une mesure de lui-même** : une correction est une modification manuelle du YAML, faite par Erwan ou validée par lui, et la cible doit ensuite être relue de nouveau (état « à revoir », ci-dessous).
 
 Cadre de travail : un worktree et une branche à part, pour que la relecture n'encombre pas `main`. Pousser la branche au moins une fois par séance (règle d'or : rien d'utile ne reste seulement sur le Mac plus de 24 h) et fusionner par pull request.
 
@@ -369,9 +369,9 @@ Le registre `relecture/journal.jsonl` garde, à chaque écriture de l'outil, l'e
 
 ### Publier un thème
 
-Une mesure passe en deux temps : `relu` (par Erwan, cible par cible, « Relire un thème »), puis `publie` pour le thème entier, quand tout son périmètre est relu (ADR-059). Un thème n'est visible en production que s'il est `publie` **et** listé dans `config/publication.yml` (ADR-060).
+Une mesure passe en deux temps : `relu` (par Erwan ou le relecteur qu'il désigne, cible par cible, « Relire un thème », ou par les deux agents de l'automate, « Revue des mesures »), puis `publie` pour le thème entier, quand tout son périmètre est relu (ADR-059). Un thème n'est visible en production que s'il est `publie` **et** listé dans `config/publication.yml` (ADR-060).
 
-1. **Ouvrir le thème dans la liste blanche.** Ajouter son identifiant sous `themes_ouverts` de `config/publication.yml` (séquence en bloc, éléments indentés de deux espaces sous la clé), dans un commit dédié relu par Erwan : c'est une décision éditoriale, que l'outil ne prend jamais. `publier` refuse tant que le thème n'y est pas (« thème absent de config/publication.yml »).
+1. **Ouvrir le thème dans la liste blanche.** Ajouter son identifiant sous `themes_ouverts` de `config/publication.yml` (séquence en bloc, éléments indentés de deux espaces sous la clé), dans un commit dédié relu par Erwan : c'est une décision éditoriale, que l'outil ne prend jamais. Depuis le 2026-12-11, l'automate prend aussi cette décision seul pour un thème dont tout le périmètre est relu, dans les conditions strictes de « Ouverture des thèmes » (ADR-069) ; l'outil de relecture ne la prend jamais. `publier` refuse tant que le thème n'y est pas (« thème absent de config/publication.yml »).
 2. **Vérifier qu'il ne reste rien à relire** : `npm run relecture -- liste --theme <id>` doit afficher `reste 0`, sans note ouverte ni cible « à revoir ».
 3. **Essai à blanc puis publication** :
 
@@ -966,11 +966,11 @@ Quand l'automate est activé, il fait lui-même ces écritures pour les cas simp
 
 ### Règle pour les agents
 
-Un agent peut lancer `npm run veille`, `etat` et `preparer`, lire les rapports et en résumer les comptes. Il ne lance jamais `decider` (ni par un pseudo-terminal), n'écrit aucune ligne de `correspondances.yaml`, aucun motif, aucune case de couverture, aucun statut relu, et ne pousse la branche d'import que sur demande écrite d'Erwan. Les lignes de `correspondances.yaml` écrites par règles fixes le sont par l'automate, jamais par un agent interactif. Depuis le 2026-12-01, les motifs de désistement d'une personne connue sont aussi écrits par l'automate seul (ses deux agents `claude -p` sans outil, ou son défaut fixe), jamais par un agent interactif.
+Un agent peut lancer `npm run veille`, `etat` et `preparer`, lire les rapports et en résumer les comptes. Il ne lance jamais `decider` (ni par un pseudo-terminal), n'écrit aucune ligne de `correspondances.yaml`, aucun motif, aucune case de couverture, aucun statut relu, et ne pousse la branche d'import que sur demande écrite d'Erwan. Les lignes de `correspondances.yaml` écrites par règles fixes le sont par l'automate, jamais par un agent interactif. Depuis le 2026-12-01, les motifs de désistement d'une personne connue sont aussi écrits par l'automate seul (ses deux agents `claude -p` sans outil, ou son défaut fixe), jamais par un agent interactif. Un agent interactif ne marque aucune mesure au nom de l'automate (jamais le relecteur « deux agents d'IA Claude » ni l'identité `automate@exemple.invalid`) et n'ouvre aucun thème de lui-même ; depuis le 2026-12-11, ces deux gestes automatiques sont faits par l'automate seul (« Revue et ouverture automatiques »).
 
 ## Mise à jour autonome des statuts
 
-Phase 10.3, demandes d'Erwan du 2026-11-24 et du 2026-11-26 : les quatre gestes manuels qui suivent un changement de statut amont (décider, préparer, relire, publier) sont faits par une tâche planifiée sur le Mac, avec des contrôles qui s'arrêtent au moindre doute (ADR-065). Livrée désactivée : tant que le marqueur d'activation est absent, l'automate travaille à blanc.
+Phase 10.3, demandes d'Erwan du 2026-11-24 et du 2026-11-26 : les quatre gestes manuels qui suivent un changement de statut amont (décider, préparer, relire, publier) sont faits par une tâche planifiée sur le Mac, avec des contrôles qui s'arrêtent au moindre doute (ADR-065 ; revue des mesures et ouverture des thèmes depuis le 2026-12-11 : ADR-069, synthèse dans « Revue et ouverture automatiques »). Livrée désactivée : tant que le marqueur d'activation est absent, l'automate travaille à blanc.
 
 ### Ce que fait l'automate
 
@@ -989,7 +989,7 @@ Un passage (lancé par le lanceur launchd, `lancer` puis `auto`) : verrou ; mise
 
 Tant que le marqueur `~/.config/rtp/auto-actif` est absent, le passage s'arrête au commit local testé (code `pret_a_blanc`). Un passage à blanc marque le jeu comme traité : après création du marqueur, `npm run veille -- auto --reprendre` republie le jeu déjà vu.
 
-`--reprendre` efface la marque « jeu traité » et fait retraiter le jeu courant, quel que soit l'état non transitoire : repos après un passage à blanc, arrêt définitif (`ci_rouge`, `controle_rouge`, `doute_agent` et les autres codes non transitoires du tableau) ou état `retenu`. Seule exception : un commit poussé mais non déployé (`pousse_non_deploye`) garde la priorité ; sa mise en ligne est reprise d'abord, sans nouveau commit, et l'option n'y change rien. L'automate ne touche jamais un texte de mesure, une source citée ni `archives/`.
+`--reprendre` efface la marque « jeu traité » et fait retraiter le jeu courant, quel que soit l'état non transitoire : repos après un passage à blanc, arrêt définitif (`ci_rouge`, `controle_rouge`, `doute_agent` et les autres codes non transitoires du tableau) ou état `retenu`. Seule exception : un commit poussé mais non déployé (`pousse_non_deploye`) garde la priorité ; sa mise en ligne est reprise d'abord, sans nouveau commit, et l'option n'y change rien. L'automate ne touche jamais un texte de mesure, une source citée ni `archives/`. Il n'en change que les champs de relecture et de publication (`statut_relecture`, `relecteur`, `date_relecture`), le journal de relecture, les cases de couverture d'un thème qu'il ouvre et la liste `themes_ouverts` (voir « Revue et ouverture automatiques »).
 
 Frontière de confiance (IN-04) : l'automate exécute le code de `origin/main` (import, `ci:local`, validation, `deploy:auto`) dans son worktree dédié, sous le compte d'Erwan, avec la clé de déploiement automatique, la configuration de l'agent et le moyen de push à portée dans `~/.config/rtp/`. Tout commit sur `main`, quelle que soit la session qui le pousse, est donc du code de confiance, exécuté au passage suivant. Mesures en place : une seule personne pousse sur `main` ; clé restreinte côté serveur par `--auto` ; push en avance rapide seulement, sans forçage ; agents sans outil ; alerte à chaque publication ; interrupteur d'arrêt. Risque accepté : un commit erroné ou malveillant sur `main` agirait avec ces moyens ; la protection de `main` côté GitHub (avance rapide seulement, auteurs limités) reste à envisager.
 
@@ -1112,6 +1112,56 @@ Tant que la ligne `--auto` n'a pas disparu d'`authorized_keys` (étape 3), ne ja
 - Mesure restée en brouillon, alerte `revue_epuisee`, coût de la revue des mesures : voir « Revue des mesures » ci-dessous.
 - Thème ouvert par l'automate à retirer, alerte `theme_bloque`, thème qui ne s'ouvre pas : voir « Ouverture des thèmes » ci-dessous.
 
+### Revue et ouverture automatiques
+
+Synthèse des trois sections qui suivent (« Reprise des brouillons », « Revue des mesures », « Ouverture des thèmes ») ; les détails restent dans ces sections.
+
+**Décision.** Le 2026-12-11, Erwan a écrit « I want automatic review », puis a choisi « Review, then open themes ». Le 2026-12-12, il a précisé : strict d'abord, l'écartement de mesures reste désactivé. Ces décisions renversent, pour la relecture des mesures et l'ouverture des thèmes, la ligne « niveau 3, écarté par Erwan » du 2026-11-26 (phase 10.3, hors périmètre). La rédaction des mesures reste hors de l'automate. ADR-069. Livraison : PR A (#42, revue des mesures), PR B (#44, ouverture des thèmes), PR C (cette documentation).
+
+**De bout en bout.** En mode publication seulement, un passage enchaîne, dans cet ordre :
+
+1. mise en ligne de la tête de `main` ;
+2. jeu de statuts ;
+3. reprise des brouillons de statuts de l'automate (« Reprise des brouillons ») ;
+4. revue des mesures en brouillon par deux agents d'IA sans outil, un vérificateur puis un contradicteur, qui donnent un verdict et une citation (« Revue des mesures ») ;
+5. ouverture d'un thème dont tout le périmètre est relu (« Ouverture des thèmes »).
+
+Au plus un commit par passage, toujours par la même chaîne : validation de production, garde de périmètre étroite, `ci:local`, poussée en avance rapide, `deploy:auto`. Une mesure confirmée passe à `relu`, relecteur « deux agents d'IA Claude ». Elle reste invisible jusqu'à l'ouverture de son thème, qui la passe à `publie`. Plafonds du code : 15 mesures et 3 USD par passage, 3 essais par mesure (« Revue des mesures »). Alertes : `revue_epuisee`, `theme_ouvert` (toujours annoncée), `theme_bloque`, et les lignes `réserve :` (« Codes et alertes »). Mode à blanc : journal seulement.
+
+**Ce qui n'est pas automatisé.**
+
+- la rédaction des mesures et de leurs quatre niveaux ;
+- le choix des sources et leur archivage ;
+- les décisions éditoriales de fond : thèmes pilotes, règles, mots interdits, cases de couverture hors de la seule cohérence REGLE-08 ;
+- la correction d'un texte ;
+- l'activation de l'écartement (`ecartement_autorise`) ;
+- l'ouverture d'un thème bloqué (alerte `theme_bloque`) : correction ou relecture à la main ;
+- la réouverture d'un thème retiré ;
+- le retrait d'un thème ou d'une mesure.
+
+Les agents ne rédigent ni ne réécrivent aucun texte : ils donnent un verdict.
+
+**Limite de la garantie.** Une citation retrouvée mot pour mot dans l'archive prouve que l'agent a lu un passage de la source, pas que les textes du site n'ajoutent rien. Cette garantie est moins forte qu'une lecture humaine. Les contrôles déterministes stricts passent avant tout appel (« Revue des mesures »). Risque accepté par Erwan : un texte de mesure ou un thème peut devenir public sans qu'un humain l'ait lu. Une erreur reste possible et peut être signalée par les liens « Signaler une erreur ».
+
+**Interrupteurs.**
+
+| Interrupteur | Où | Livré | Effet |
+|---|---|---|---|
+| `revue_mesures_active` | `config/publication.yml` | `true` | à `false`, coupe la revue des mesures seule |
+| `ouverture_automatique` | `config/automate.yml` | `true` | à `false`, coupe l'ouverture des thèmes |
+| `ecartement_autorise` | `config/automate.yml` | `false` | n'écarte rien tant qu'Erwan ne l'active pas |
+| `touch ~/.cache/rtp/veille/auto-desactive` | Mac | absent | arrête tout l'automate (« Interrupteur d'arrêt ») |
+
+Les trois drapeaux sont lus sur `origin/main` à chaque passage, en échec fermé. Pour couper, commiter la valeur `false`.
+
+**Retour arrière.** Une mesure `relu` par les agents et pas encore publique se remet en question par une note (`npm run relecture -- note`) ou par une modification. Une mesure publique se retire par « Retrait d'urgence d'une mesure (moins d'une heure) ». Pour un thème ouvert par l'automate, retirer seulement la ligne de `themes_ouverts` ne suffit pas : la validation de production devient rouge (`PUBLICATION_THEME_NON_OUVERT`), la CI et le déploiement refusent. L'ordre est : `npm run relecture -- retirer --theme <id> --relecteur <nom>`, commit, déploiement, puis retrait de la ligne de `themes_ouverts`. La ligne `theme:<id>` écrite au journal par `retirer` fait que l'automate ne rouvre jamais ce thème (« Ouverture des thèmes »).
+
+#### Textes publics prêts
+
+- La puce « Limites connues » de la page Méthode est réécrite par le commit séparé « docs(public): texte public à valider par Erwan ».
+- Phrase prête pour le jour où l'écartement sera activé. Elle n'est PAS sur la page. Elle est à valider par Erwan avant de commiter `ecartement_autorise: true`, avec ses seuils (question 11) : « Une mesure que la relecture automatique n'a pas pu valider peut être laissée de côté à l'ouverture d'un thème : elle n'est alors pas publiée. Cela concerne au plus un cinquième des mesures du thème et au plus la moitié des mesures d'un candidat, qui garde toujours au moins une mesure publiée sur ce thème. Le niveau de détail peut alors différer d'un candidat à l'autre. »
+- Les seuils du code (`SEUILS_ECARTEMENT`) sont 20 % du périmètre du thème et la moitié des mesures d'une personne.
+
 ### Reprise des brouillons
 
 Demande d'Erwan du 2026-12-08 (quick 261208-gbf) : un statut que l'automate avait importé en brouillon, faute de confirmation par les deux agents, restait brouillon pour toujours, parce que l'automate ne fait relire un statut que si le jeu data.gouv change pour la personne, et `--reprendre` répondait « rien à faire ». L'automate retente désormais ces statuts, par les deux mêmes agents, sans jamais toucher un brouillon décidé par un humain.
@@ -1128,7 +1178,7 @@ Demande d'Erwan du 2026-12-08 (quick 261208-gbf) : un statut que l'automate avai
 
 ### Revue des mesures
 
-Demande d'Erwan du 2026-12-11 (quick 261211-3o6, PR A ; la décision datée et l'ADR viendront avec la PR C) : l'automate fait relire par les deux mêmes agents d'IA les mesures en `brouillon` et marque `relu` celles qu'ils confirment. Une mesure `relu` n'est pas visible en production : seul `publie` l'est, et aucune règle d'équité ni de publication ne change. Fail-closed : tout doute laisse la mesure en brouillon, jamais l'inverse.
+Demande d'Erwan du 2026-12-11 (quick 261211-3o6, PR A ; décision datée et synthèse dans « Revue et ouverture automatiques », ADR-069) : l'automate fait relire par les deux mêmes agents d'IA les mesures en `brouillon` et marque `relu` celles qu'ils confirment. Une mesure `relu` n'est pas visible en production : seul `publie` l'est, et aucune règle d'équité ni de publication ne change. Fail-closed : tout doute laisse la mesure en brouillon, jamais l'inverse.
 
 - **Moment** : mode publication seulement, après la mise en ligne de `main` et la reprise des statuts, et seulement si ni le jeu ni la reprise n'ont commité : au plus un commit par passage. Aucune mesure en brouillon : ni `fetch` ni lecture de la version en ligne de plus.
 - **Contrôles déterministes avant tout appel** (gratuits) : source primaire (type et auteur du schéma), datée, de la personne ; archive présente, sous `archives/`, de taille bornée, sha256 identique ; `texte_source` et `chiffrage.texte` retrouvés mot pour mot dans l'archive ; quatre niveaux présents ; personne dans le périmètre d'équité ; thème existant ; aucune note ouverte ; aucune ligne `mesure:<id>` déjà au journal de relecture ; mots interdits et verbes connotés, citations entre guillemets comprises ; chaque nombre, nombre en lettres, quantité (dizaine, moitié, ordinaux...) et nom de mois du titre et des quatre niveaux présent dans `texte_source` ou `chiffrage.texte` (comparaison stricte, plus stricte que le validateur, qui ne donne parfois qu'un avertissement) ; aucune erreur ni aucun avertissement du validateur sur la mesure ou sa source, sauf `LISIBILITE_ENFANT_FAIBLE`. Une mesure correcte peut donc rester en brouillon ; une mesure douteuse n'est jamais envoyée aux agents.
@@ -1145,7 +1195,7 @@ Demande d'Erwan du 2026-12-11 (quick 261211-3o6, PR A ; la décision datée et l
 
 ### Ouverture des thèmes
 
-Demande d'Erwan du 2026-12-11 (quick 261211-4n4, PR B, choix « Review, then open themes » ; 2026-12-12 : mode strict d'abord ; la décision datée et l'ADR viendront avec la PR C) : l'automate ouvre lui-même au public un thème fermé dont tout le périmètre est relu, sans geste humain. Fail-closed : une mesure correcte peut rester cachée, jamais l'inverse ; dans le doute, rien n'est ouvert.
+Demande d'Erwan du 2026-12-11 (quick 261211-4n4, PR B, choix « Review, then open themes » ; 2026-12-12 : mode strict d'abord ; décision datée et synthèse dans « Revue et ouverture automatiques », ADR-069) : l'automate ouvre lui-même au public un thème fermé dont tout le périmètre est relu, sans geste humain. Fail-closed : une mesure correcte peut rester cachée, jamais l'inverse ; dans le doute, rien n'est ouvert.
 
 - **Moment** : mode publication seulement, après la mise en ligne de `main`, la reprise des statuts et la revue des mesures, et seulement si ni l'une ni l'autre n'a commité ni n'a de réserve à dire : un commit et une alerte par passage au plus ; sinon l'ouverture attend le passage suivant. Gel des scrutins : rien. Aucun thème fermé : ni `fetch` ni lecture de la version en ligne de plus. Au plus un thème ouvert par passage, le premier prêt dans l'ordre des identifiants.
 - **Conditions strictes** : un thème est prêt seulement si `publier` l'accepterait tel quel (mêmes contrôles que la commande humaine) : toutes ses mesures du périmètre d'équité `relu`, aucune en brouillon, aucune « à revoir », aucune note ouverte, statuts retenus et cases de couverture relus, aucune alerte `ARCHIVE_WAYBACK_ABSENTE`, aucune erreur de validation du thème, au moins une mesure à publier ; puis la validation de production après écriture doit être verte.
@@ -1161,7 +1211,7 @@ Demande d'Erwan du 2026-12-11 (quick 261211-4n4, PR B, choix « Review, then ope
 
 ### Questions à confirmer par Erwan
 
-Sept réponses par défaut ont été appliquées ; cinq restent à confirmer, la première et la quatrième sont tranchées :
+Douze questions. Quatre sont tranchées par Erwan (1, 4, 8 et 9) ; huit restent à confirmer (2, 3, 5, 6, 7, 10, 11 et 12).
 
 1. Retenue de l'automate autour de l'import de décembre : tranchée par Erwan le 2026-12-04, « Drop the manual import ». L'import à la main de décembre est remplacé par l'automate ; la retenue et le gel d'import de décembre sont supprimés, seuls les gels des scrutins de `scripts/garde-gel.ts` restent appliqués.
 2. Contenu des alertes : comptes, code, SHA court, identifiants de fiche, chemin du rapport.
@@ -1170,12 +1220,17 @@ Sept réponses par défaut ont été appliquées ; cinq restent à confirmer, la
 5. Deux voies d'authentification de l'agent : jeton `claude setup-token` ou clé d'API.
 6. Moyen de push : clé de déploiement ou jeton fin.
 7. Livré désactivé : marqueur `auto-actif` créé en dernier.
+8. Revue automatique des mesures : tranchée par Erwan le 2026-12-11, « I want automatic review » (« Revue des mesures »).
+9. Ouverture automatique des thèmes : tranchée par Erwan le 2026-12-11, « Review, then open themes », puis le 2026-12-12 : strict d'abord, écartement désactivé (« Ouverture des thèmes »).
+10. Relecteur public affiché « deux agents d'IA Claude » (« Relue par deux agents d'IA Claude le … ») : à confirmer.
+11. Seuils d'écartement : 20 % des mesures du périmètre du thème, la moitié des mesures d'une personne, au moins une mesure relue restante par personne touchée : à confirmer avant d'activer `ecartement_autorise`.
+12. Phrase publique d'écartement : prête dans « Textes publics prêts » (« Revue et ouverture automatiques »), à valider avant d'activer `ecartement_autorise`.
 
 Écarts connus : nom de tri de Lagarde, type de source de Retailleau. Risque résiduel accepté : la clé automatique n'a pas de phrase de passe et permet d'activer un envoi arbitraire en production ; elle est limitée par `--auto` côté serveur et chaque publication déclenche une alerte.
 
 ### Règle pour les agents
 
-Un agent interactif ne crée ni `auto-actif` ni la clé, ne lance pas `deploy:auto -- deployer`, ne modifie aucun fichier de `~/.config/rtp/`. Il peut lancer `npm run veille -- etat` et `npm run deploy:auto -- etat` seulement si Erwan le demande.
+Un agent interactif ne crée ni `auto-actif` ni la clé, ne lance pas `deploy:auto -- deployer`, ne modifie aucun fichier de `~/.config/rtp/`. Il peut lancer `npm run veille -- etat` et `npm run deploy:auto -- etat` seulement si Erwan le demande. Il ne change ni `revue_mesures_active`, ni `ouverture_automatique`, ni `ecartement_autorise` sans demande écrite d'Erwan, et ne fait jamais passer de lui-même un thème à `publie` hors du passage de l'automate.
 
 ## Incidents fréquents
 
