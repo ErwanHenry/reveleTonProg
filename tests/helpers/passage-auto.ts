@@ -1,6 +1,8 @@
 // Helpers du passage complet de l'automate, partagés par tests/veille/auto-passage-*.test.ts (quick 261211-g6z).
 // node --test lance chaque fichier de test dans son propre processus : `mondes`, `vues` et le relevé du dépôt réel
 // sont donc propres à chaque fichier. Aucun GitHub, aucun serveur, aucun vrai claude, aucun réseau, aucun Telegram réel.
+// Les constantes de base (git, statutReel, PHRASE, URL_S, URL_C, NOMS_PAGE, texte, CONFIRME) et la garde du dépôt réel
+// sont aussi utilisées par tests/helpers/preparation-auto.ts (quick 261211-gzg).
 import { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
