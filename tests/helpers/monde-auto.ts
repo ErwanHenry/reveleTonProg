@@ -198,6 +198,64 @@ export function ajouterMesurePublieeFictive(m: MondeAuto): void {
   );
 }
 
+/**
+ * Quick 261211-3o6 : ajoute à l'origine du monde simulé (jamais au dépôt réel), en un seul commit, des mesures FICTIVES
+ * d'essai-fictif en brouillon (copies de la mesure M1, une par thème au plus pour respecter le plafond du pilote), avec
+ * la source et l'archive fictives (ajoutées une fois). Pour un thème non publié, la case d'essai-fictif passe à
+ * `mesures`. `modifier` change le texte YAML de la mesure (cas d'écart déterministe).
+ */
+export function ajouterMesuresBrouillonFictives(m: MondeAuto, mesures: { slug: string; theme: string; modifier?: (yaml: string) => string }[]): string {
+  // Dépôt de travail aligné sur l'origine : commitOrigineFichiers repart de sa tête.
+  sh(m.depot, ['fetch', '-q', 'origin']);
+  sh(m.depot, ['reset', '-q', '--hard', 'origin/main']);
+  const themes = new Set<string>();
+  const fichiers: Record<string, string> = {};
+  if (!existsSync(path.join(m.depot, SOURCE_FICTIVE))) {
+    const s = sourceEtArchiveFictives();
+    fichiers[SOURCE_FICTIVE] = s.source;
+    fichiers[ARCHIVE_FICTIVE] = s.archive;
+  }
+  for (const { slug, theme, modifier } of mesures) {
+    if (themes.has(theme)) throw new Error(`une mesure fictive par thème au plus (${theme})`);
+    themes.add(theme);
+    const texteTheme = readFileSync(path.join(m.depot, `src/content/themes/${theme}.yaml`), 'utf8');
+    const sousTheme = /^sous_themes:\n {2}- id: ([a-z0-9-]+)$/m.exec(texteTheme)?.[1];
+    if (sousTheme === undefined) throw new Error(`sous-thème de ${theme} introuvable`);
+    const mesure = readFileSync(path.join(FIXTURE_M1, 'src/content/mesures/elise-erard/guichet-unique.yaml'), 'utf8')
+      .replace('id: elise-erard/guichet-unique', `id: ${FICHE_FICTIVE}/${slug}`)
+      .replace('candidat: elise-erard', `candidat: ${FICHE_FICTIVE}`)
+      .replace('theme: logement', `theme: ${theme}`)
+      .replace(/^sous_theme: .*$/m, `sous_theme: ${sousTheme}`)
+      .replace('source: programme-commun-fictif', 'source: essai-fictif-programme')
+      .replace("Dans le programme commun fictif qu'elle présente avec Jean Imaginaire, ", 'Dans son programme fictif, ')
+      .replaceAll('Élise Érard', 'Essai Fictif');
+    fichiers[`src/content/mesures/${FICHE_FICTIVE}/${slug}.yaml`] = modifier === undefined ? mesure : modifier(mesure);
+    if (!/^statut_relecture: publie$/m.test(texteTheme)) {
+      const rel = `src/content/couverture/${theme}.yaml`;
+      const cases = readFileSync(path.join(m.depot, rel), 'utf8');
+      const bloc = new RegExp(`^ {2}- candidat: ${FICHE_FICTIVE}\n {4}etat: [a-z_]+\n`, 'm');
+      if (!bloc.test(cases)) throw new Error(`case ${theme} de la personne fictive introuvable`);
+      fichiers[rel] = cases.replace(bloc, `  - candidat: ${FICHE_FICTIVE}\n    etat: mesures\n`);
+    }
+  }
+  return m.commitOrigineFichiers(fichiers, 'test: mesures fictives en brouillon');
+}
+
+/** Source et archive fictives d'essai-fictif, copiées de la fixture M1. */
+function sourceEtArchiveFictives(): { source: string; archive: string } {
+  const urlFictive = 'https://exemple.test/essai-fictif/programme';
+  const source = readFileSync(path.join(FIXTURE_M1, 'src/content/sources/programme-commun-fictif.yaml'), 'utf8')
+    .replace('id: programme-commun-fictif', 'id: essai-fictif-programme')
+    .replace('auteur: coalition', 'auteur: candidat')
+    .replace('candidats:\n  - elise-erard\n  - jean-imaginaire\n', `candidats:\n  - ${FICHE_FICTIVE}\n`)
+    .replace(/^titre: .*$/m, "titre: Programme fictif d'Essai Fictif")
+    .replace(/^url: .*$/m, `url: ${urlFictive}`)
+    .replace(/^ {2}extrait: .*$/m, `  extrait: ${ARCHIVE_FICTIVE}`)
+    .replace(/^ {2}wayback_url: .*$/m, `  wayback_url: https://web.archive.org/web/20261024100000/${urlFictive}`);
+  const archive = readFileSync(path.join(FIXTURE_M1, 'archives/programme-commun-fictif/c3107ed7287b.txt'), 'utf8');
+  return { source, archive };
+}
+
 /** Ajoute la personne fictive connue au dépôt temporaire, dans l'état d'une personne déjà importée et relue. */
 function ajouterPersonneFictive(depot: string): void {
   const table = path.join(depot, 'data', 'import', 'correspondances.yaml');
@@ -456,6 +514,9 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
     // complète, les délais de production (2 à 10 min) tuaient import, contrôles ou validation. Les tests du délai
     // lui-même injectent leurs propres valeurs.
     delais: o.delais ?? DELAIS_MONDE,
+    // Quick 261211-3o6 (DEC-7) : la revue des mesures ne voit que les mesures fictives d'essai-fictif, jamais les
+    // mesures réelles copiées du dépôt.
+    mesuresRevisables: (id) => id.startsWith(`${FICHE_FICTIVE}/`),
   };
 
   return {
