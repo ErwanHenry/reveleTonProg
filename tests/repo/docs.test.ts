@@ -1432,3 +1432,20 @@ describe('documentation (quick 261211-3qg) : recherche d’un thème ou d’un c
     assert.doesNotMatch(s, /[–—]/);
   });
 });
+
+describe('documentation (quick 261211-dei) : bloc de commandes de la page thème', () => {
+  it('ADR-068 : unique, après l’ADR-067 et avant les dépendances externes, rubriques et mots clés', () => {
+    assert.equal((architecture.match(/^### ADR-068 : /gm) ?? []).length, 1);
+    const position = (n: string): number => architecture.search(new RegExp(`^### ADR-${n} : `, 'm'));
+    assert.ok(position('067') < position('068'));
+    assert.ok(position('068') < architecture.indexOf('## Dépendances externes critiques'));
+    const adr = sectionAdr('068');
+    assert.ok(adr.split('\n')[0]?.includes('une barre'));
+    for (const rubrique of ['**Contexte**', '**Décision**', '**Conséquence**']) assert.ok(adr.includes(rubrique), `ADR-068 sans ${rubrique}`);
+    for (const needle of ['Une barre plutôt que quatre blocs', 'DESCRIPTIONS_NIVEAUX', 'Aucun ordre CSS', '`commandes`', 'bouton à bord net', 'agents simulés', '2 681 octets', 'Deux propositions de texte']) {
+      assert.ok(adr.includes(needle) || adr.toLowerCase().includes(needle.toLowerCase()), `ADR-068 doit contenir « ${needle} »`);
+    }
+    assert.doesNotMatch(adr, /[–—]/);
+    assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
+  });
+});
