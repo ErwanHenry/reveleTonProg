@@ -60,8 +60,8 @@ function attendus(tous: Entree[], saisie: string): string[] {
 async function saisieCommune(page: Page): Promise<string> {
   const tous = await entrees(page);
   const comptes = new Map<string, number>();
-  for (const e of tous) for (const l of new Set(mots(e.nom).map((w) => w[0]))) comptes.set(l, (comptes.get(l) ?? 0) + 1);
-  const [lettre, n] = [...comptes.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  for (const e of tous) for (const l of new Set(mots(e.nom).map((w) => w.charAt(0)))) comptes.set(l, (comptes.get(l) ?? 0) + 1);
+  const [lettre = '', n = 0] = [...comptes.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? [];
   expect(n, `lettre qui commence un mot dans au moins deux noms (« ${lettre} »)`).toBeGreaterThan(1);
   return lettre;
 }
@@ -177,7 +177,8 @@ for (const { nom, url } of URLS) {
       }
       // Même ordre quand la saisie est le nom entier d'un candidat placé en fin de liste : il n'est pas remonté
       const dernier = tous[tous.length - 1];
-      await champ.fill(mots(dernier.nom)[0]);
+      expect(dernier).toBeDefined();
+      await champ.fill(mots(dernier?.nom ?? '')[0] ?? '');
       const vus = await visibles(page);
       const premier = tous.find((e) => vus.includes(e.href));
       expect(vus[0], 'le premier résultat est le premier de la liste, pas le plus proche de la saisie').toBe(premier?.href);
@@ -213,8 +214,10 @@ for (const { nom, url } of URLS) {
       // Saisie qui n'en retient qu'un : celui-là
       await page.goto(url);
       const cible = tous[tous.length - 1];
-      await page.getByRole('searchbox').fill(cible.nom);
-      expect(await visibles(page)).toEqual(attendus(tous, cible.nom));
+      expect(cible).toBeDefined();
+      const nomCible = cible?.nom ?? '';
+      await page.getByRole('searchbox').fill(nomCible);
+      expect(await visibles(page)).toEqual(attendus(tous, nomCible));
       const premier = (await visibles(page))[0];
       await Promise.all([page.waitForURL((u) => u.pathname === premier), page.getByRole('searchbox').press('Enter')]);
     });
