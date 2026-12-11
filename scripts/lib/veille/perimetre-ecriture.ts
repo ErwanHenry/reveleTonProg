@@ -52,9 +52,9 @@ const THEME = /^[a-z][a-z0-9-]*$/;
 /**
  * Vrai si une ligne ajoutée au journal de relecture est une relecture que l'automate a le droit d'écrire : action
  * `marquer`, cible `statut:<id>` ou `case:<thème>/<id>`, relecteur « l'agent d'IA Claude ». Une relecture de mesure
- * (`mesure:…`), un autre relecteur ou une ligne illisible sont refusés : les textes de mesures restent relus par Erwan
- * (D-01), même si l'orchestrateur appelait `marquer` par erreur. Cette garde est celle de l'import et refuse toujours
- * `mesure:` ; la revue des mesures par les agents (quick 261211-3o6) a sa propre garde, verifierPerimetreMesures.
+ * (`mesure:…`), un autre relecteur ou une ligne illisible sont refusés : l'import ne
+ * relit jamais une mesure, même si l'orchestrateur appelait `marquer` par erreur (D-01 d'origine, renversé le
+ * 2026-12-11 pour la revue des mesures seulement). Cette garde est celle de l'import et refuse toujours `mesure:` ; la revue des mesures par les agents (quick 261211-3o6) a sa propre garde, verifierPerimetreMesures.
  */
 export function ligneRelectureAutorisee(ligne: string): boolean {
   let o: unknown;
