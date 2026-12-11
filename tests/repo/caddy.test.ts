@@ -544,7 +544,7 @@ describe('deploy/caddy/site.caddy : dérive', () => {
     const csp = valeurCsp(fs.readFileSync(BLOC, 'utf8'));
     const scriptSrc = csp.split('; ').find((d) => d.startsWith('script-src '))!;
     const attendues = scriptsEnLigne(REPO).map((s) => `'${s.empreinte}'`);
-    assert.equal(attendues.length, 2);
+    assert.equal(attendues.length, 3);
     assert.deepEqual(scriptSrc.split(' ').slice(1), attendues);
   });
 

@@ -6,6 +6,7 @@ import { libellesTours } from '../lib/dates-tours.ts';
 // Le sélecteur (.lecteur) reste un enfant direct de main : le mode « Gros caractères » s'applique à toute la page.
 import Base from '../layouts/Base.astro';
 import LecteurNiveaux from '../components/LecteurNiveaux.astro';
+import Recherche from '../components/Recherche.astro';
 import TuileTheme from '../components/TuileTheme.astro';
 import TuileAVenir from '../components/TuileAVenir.astro';
 import { getCorpus } from '../lib/corpus/index.ts';
@@ -52,6 +53,7 @@ const lienCandidats = nCandidats >= 2 ? `Voir les ${nCandidats} candidats` : 'Vo
         <p class="hall-annee-tours">{tours.bloc}</p>
       </div>
     </div>
+    <Recherche />
     <ul class="garanties" role="list">
       <li><strong class="garantie-titre">Sourcé</strong> Chaque mesure décrit ce que le candidat propose, sans jugement, et renvoie à son texte, daté et archivé.</li>
       <li><strong class="garantie-titre">Sans classement</strong> Par défaut, les candidats sont classés par ordre alphabétique, jamais selon les sondages.</li>

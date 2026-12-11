@@ -1428,3 +1428,27 @@ describe('documentation (quick 261201-wmq) : sortie des thèmes après un désis
     assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
   });
 });
+
+// Quick 261211-3qg : recherche d'un thème ou d'un candidat (ADR-067).
+describe('documentation (quick 261211-3qg) : recherche d’un thème ou d’un candidat', () => {
+  it('ADR-067 : unique, après l’ADR-066 et avant les dépendances externes, rubriques et mots clés', () => {
+    assert.equal((architecture.match(/^### ADR-067 : /gm) ?? []).length, 1);
+    const position = (n: string): number => architecture.search(new RegExp(`^### ADR-${n} : `, 'm'));
+    assert.ok(position('066') < position('067'));
+    assert.ok(position('067') < architecture.indexOf('## Dépendances externes critiques'));
+    const adr = sectionAdr('067');
+    assert.ok(adr.split('\n')[0]?.includes('recherche d'));
+    for (const rubrique of ['**Contexte**', '**Décision**', '**Conséquence**']) assert.ok(adr.includes(rubrique), `ADR-067 sans ${rubrique}`);
+    for (const needle of ['Index en HTML plutôt qu', 'Repli sans JavaScript', 'ni `name` ni `action`', 'Même ensemble que `/candidats/`', 'Ordre non classé', 'render-caddy.ts', 'AVANT la mise en ligne', 'dégradation douce', 'RUNBOOK']) {
+      assert.ok(adr.includes(needle), `ADR-067 doit contenir « ${needle} »`);
+    }
+    assert.doesNotMatch(adr, /[–—]/);
+    assert.deepEqual(motsInterdits(adr, { exempterCitations: false }), []);
+  });
+
+  it('RUNBOOK : la section des scripts dit que le bloc Caddy du serveur doit porter la nouvelle empreinte avant la mise en ligne', () => {
+    const s = sectionRunbook('Modifier un script de src/scripts/');
+    for (const needle of ['AVANT la mise en ligne', 'ADR-067', 'Bloc Caddy (Phase 8)', 'site-public', 'caddy reload']) assert.ok(s.includes(needle), `section des scripts : « ${needle} » manquant`);
+    assert.doesNotMatch(s, /[–—]/);
+  });
+});

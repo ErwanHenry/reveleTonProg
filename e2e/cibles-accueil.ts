@@ -21,11 +21,15 @@ export async function policeLargeSansJs(page: Page): Promise<void> {
 
 export async function verifierCibles(page: Page, minimum: number): Promise<void> {
   const mesures = await page.evaluate(() =>
-    [...document.querySelectorAll('main a')].map((a) => {
-      const tuile = a.closest('.tuile');
-      const boite = (tuile ?? a).getBoundingClientRect();
-      return { texte: (a.textContent ?? '').trim(), tuile: tuile !== null, hauteur: boite.height };
-    }),
+    [...document.querySelectorAll('main a')]
+      // Les liens de résultat du composant de recherche (data-recherche) sont dans le HTML mais non rendus tant que rien
+      // n'est saisi (et jamais sans JavaScript) : pas de cible à mesurer. Tout autre lien de main reste mesuré, rendu ou non.
+      .filter((a) => a.closest('[data-recherche]') === null || a.checkVisibility())
+      .map((a) => {
+        const tuile = a.closest('.tuile');
+        const boite = (tuile ?? a).getBoundingClientRect();
+        return { texte: (a.textContent ?? '').trim(), tuile: tuile !== null, hauteur: boite.height };
+      }),
   );
   const autonomes = mesures.filter((m) => !m.tuile);
   expect(autonomes.length, 'liens autonomes de main').toBeGreaterThanOrEqual(2);
