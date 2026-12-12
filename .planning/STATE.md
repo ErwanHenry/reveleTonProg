@@ -129,6 +129,7 @@ None yet.
 | 261211-g6z | Découpage de tests/veille/auto-passage.test.ts en 5 fichiers de durée équilibrée (77 tests, mêmes noms) pour que l'étape test de ci:local repasse sous sa limite | 2026-12-11 | ef730e3 | [261211-g6z-decoupage-de-auto-passage](./quick/261211-g6z-decoupage-de-auto-passage/) |
 | 261211-pp7 | Plist de l'automate sans ProcessType Background (priorité la plus basse de macOS) : ci:local planifié 4 à 5 fois plus lent que lancé à la main | 2026-12-11 | à fusionner | [261211-pp7-planification-sans-priorite-basse](./quick/261211-pp7-planification-sans-priorite-basse/) |
 | 261211-gzg | Découpage de tests/veille/auto.test.ts en 4 fichiers de durée équilibrée (84 tests, mêmes noms), après celui d'auto-passage : ci:local sous sa limite | 2026-12-11 | bdba9c2 | [261211-gzg-decoupage-de-auto-test](./quick/261211-gzg-decoupage-de-auto-test/) |
+| 261212-fd1 | Le lanceur relève la limite de fichiers ouverts de launchd (256 contre 1 048 576 en terminal) : étape e2e de ci:local à 66 min et en échec dans le passage planifié | 2026-12-12 | à fusionner | [261212-fd1-limite-fichiers-ouverts-lanceur](./quick/261212-fd1-limite-fichiers-ouverts-lanceur/) |
 
 ## Deferred Items
 

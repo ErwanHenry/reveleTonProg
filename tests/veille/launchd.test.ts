@@ -64,6 +64,9 @@ describe('lanceur de la veille', () => {
     assert.equal(t.trimEnd().split('\n').at(-1), 'exec "$FNM" exec --using=24 node scripts/veille.ts auto');
     assert.match(t, /"\$FNM" exec --using=24 npm ci --ignore-scripts --no-audit --no-fund --silent/);
     assert.match(t, /^if ! git -C "\$DEPOT" fetch --quiet origin; then echo "fetch impossible : passage hors ligne"; fi$/m);
+    // Limite de fichiers ouverts relevée (launchd : 256), avant tout le reste (quick 261212-fd1).
+    assert.match(t, /^ulimit -n 65536 2>\/dev\/null \|\| ulimit -n 10240 2>\/dev\/null \|\| true$/m);
+    assert.ok(t.indexOf('ulimit -n 65536') < t.indexOf('git -C "$DEPOT" fetch'), 'la limite est relevée avant le fetch');
     // Attente du réseau (DNS tardif au réveil du Mac), bornée, avant le premier fetch, sans jamais bloquer le passage.
     assert.match(t, /^until \/usr\/bin\/curl --silent --head --max-time 5 --output \/dev\/null https:\/\/github\.com; do$/m);
     assert.match(t, /if \[ "\$ESSAI" -ge 30 \]; then echo "[^"]+"; break; fi/);
