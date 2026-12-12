@@ -75,6 +75,9 @@ export function lanceur(p: ParametresLaunchd): string {
 # la main (relancer installer). Aucun secret ici : la veille lit le Trousseau à chaque passage.
 set -eu
 export PATH=${sh(chemins)}
+# launchd ne laisse que 256 fichiers ouverts (1 048 576 dans un terminal) : Chromium, Playwright et les tests de ci:local
+# y expirent (quick 261212-fd1). La limite dure est illimitée : on relève la limite souple.
+ulimit -n 65536 2>/dev/null || ulimit -n 10240 2>/dev/null || true
 export RTP_VEILLE_DIR=${sh(p.dossier)}
 DEPOT=${sh(p.depot)}
 REFERENCE=${sh(p.reference)}
