@@ -33,4 +33,6 @@ redactions:
     rétablissement du pays. Le texte ne précise pas comment la suspension serait décidée, quels
     traités seraient concernés en pratique, ni ce qui se passerait après la fin de l’année 2027. Il
     ne donne aucun chiffre de coût.
-statut_relecture: brouillon
+statut_relecture: relu
+relecteur: deux agents d'IA Claude
+date_relecture: 2026-12-12
