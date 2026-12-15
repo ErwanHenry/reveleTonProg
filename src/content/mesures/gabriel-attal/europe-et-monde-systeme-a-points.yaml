@@ -33,4 +33,6 @@ redactions:
     cités sont simples : une offre d’emploi stable, un logement, parler français, et connaître nos
     valeurs et les respecter. Le texte ne dit pas combien de points vaudrait chaque critère, ni quel
     total serait nécessaire. Il ne donne ni chiffre ni date.
-statut_relecture: brouillon
+statut_relecture: relu
+relecteur: deux agents d'IA Claude
+date_relecture: 2026-12-15
