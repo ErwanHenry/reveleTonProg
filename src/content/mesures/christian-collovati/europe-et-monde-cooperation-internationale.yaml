@@ -34,4 +34,6 @@ redactions:
     coopération internationale en tenant compte des faits et des accords du passé. Les liens
     seraient maintenus, tissés ou rompus selon ce bilan. Le texte ne dit pas quels pays seraient
     concernés, ni selon quels critères, ni à quelle date. Il ne donne aucun chiffre.
-statut_relecture: brouillon
+statut_relecture: relu
+relecteur: deux agents d'IA Claude
+date_relecture: 2026-12-15

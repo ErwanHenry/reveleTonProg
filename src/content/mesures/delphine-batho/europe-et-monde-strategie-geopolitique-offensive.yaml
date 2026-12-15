@@ -35,4 +35,6 @@ redactions:
     préservation des biens communs, l’émancipation des femmes, les droits humains, la paix avec la
     nature et entre les peuples. Le texte ne précise ni les actions concrètes, ni les pays
     concernés, ni le calendrier.
-statut_relecture: brouillon
+statut_relecture: relu
+relecteur: deux agents d'IA Claude
+date_relecture: 2026-12-15
