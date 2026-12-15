@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ETAT_AUTO_VIDE, cheminEtatAuto, ecrireEtatAuto, lignesEtatAuto, lireEtatAuto } from '../../scripts/lib/veille/etat-auto.ts';
+import { BLOCAGES_MAX, ETAT_AUTO_VIDE, cheminEtatAuto, ecrireEtatAuto, lignesEtatAuto, lireEtatAuto } from '../../scripts/lib/veille/etat-auto.ts';
 import { cheminsAuto, modeAuto } from '../../scripts/lib/veille/mode-auto.ts';
 
 const dossiers: string[] = [];
@@ -159,5 +159,31 @@ describe('mode de l\'automate', () => {
     rmSync(c.actif);
     mkdirSync(c.actif);
     assert.equal(modeAuto({ home, dossier, gel: pas }).raison, "marqueur d'activation invalide");
+  });
+});
+
+describe('blocages des thèmes (quick 261211-4n4)', () => {
+  it('ancien fichier lu [], entrées hors forme et doublons écartés, 100 au plus, ligne d’affichage', () => {
+    const d = tmp();
+    assert.deepEqual(ETAT_AUTO_VIDE.blocagesThemes, []);
+    writeFileSync(cheminEtatAuto(d), JSON.stringify({ version: 1, phase: 'repos' }));
+    assert.deepEqual(lireEtatAuto(d).blocagesThemes, []);
+    const bon = { theme: 'essai-theme', empreinte: 'a'.repeat(64) };
+    const brut = [
+      bon,
+      { theme: 'essai-theme', empreinte: 'b'.repeat(64) },
+      { theme: 'Essai', empreinte: 'a'.repeat(64) },
+      { theme: 'essai-autre', empreinte: 'court' },
+      { theme: 'essai-autre', empreinte: 'a'.repeat(64), en_trop: 1 },
+      'texte',
+      null,
+    ];
+    writeFileSync(cheminEtatAuto(d), JSON.stringify({ version: 1, phase: 'repos', blocagesThemes: brut }));
+    assert.deepEqual(lireEtatAuto(d).blocagesThemes, [bon]);
+    const beaucoup = Array.from({ length: BLOCAGES_MAX + 5 }, (_, i) => ({ theme: `essai-${i}`, empreinte: 'c'.repeat(64) }));
+    ecrireEtatAuto(d, { ...ETAT_AUTO_VIDE, blocagesThemes: beaucoup });
+    assert.equal(lireEtatAuto(d).blocagesThemes.length, 100);
+    assert.ok(lignesEtatAuto({ ...ETAT_AUTO_VIDE, blocagesThemes: [bon] }).includes('Thèmes bloqués annoncés : 1'));
+    assert.ok(lignesEtatAuto(ETAT_AUTO_VIDE).includes('Thèmes bloqués annoncés : 0'));
   });
 });

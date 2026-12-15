@@ -1,0 +1,9 @@
+# Drapeaux de l'automate (quick 261211-4n4, ouverture automatique des thèmes).
+# Décision d'Erwan du 2026-12-11 (« I want automatic review », choix « Review, then open themes ») ; 2026-12-12 :
+# mode strict d'abord. Défaut actif : l'automate ouvre lui-même un thème dont tout le périmètre est relu.
+# L'écartement de mesures bloquées est désactivé : aucune mesure n'est laissée de côté par l'automate.
+# Fichier distinct de config/publication.yml, que lit la build du site. Lu par l'automate depuis origin/main :
+# pour couper, commiter ouverture_automatique: false. Fichier absent, illisible ou hors forme : rien n'est ouvert.
+# Style : deux clés exactes, valeurs true ou false seulement.
+ouverture_automatique: true
+ecartement_autorise: false

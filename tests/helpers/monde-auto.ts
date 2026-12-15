@@ -23,7 +23,7 @@ import type { DelaisAuto, DependancesAuto } from '../../scripts/lib/veille/auto.
 import type { TexteSource } from '../../scripts/lib/veille/sources-texte.ts';
 import { ecrireEtat, ETAT_VIDE } from '../../scripts/lib/veille/etat.ts';
 import { cheminsAuto } from '../../scripts/lib/veille/mode-auto.ts';
-import { ecrireCasesManquantes, relireParAgent, synchroniserCouverture } from '../../scripts/lib/veille/ecriture-auto.ts';
+import { ecrireCasesManquantes, relireMesuresParAgents, relireParAgent, synchroniserCouverture } from '../../scripts/lib/veille/ecriture-auto.ts';
 import { creerFauxClaude, type FauxClaude, type ScenarioClaude } from './faux-claude.ts';
 import { REPO_ROOT } from './validate-yaml.ts';
 
@@ -239,6 +239,76 @@ export function ajouterMesuresBrouillonFictives(m: MondeAuto, mesures: { slug: s
     }
   }
   return m.commitOrigineFichiers(fichiers, 'test: mesures fictives en brouillon');
+}
+
+/** Thème FICTIF de l'ouverture automatique (quick 261211-4n4). */
+export const THEME_FICTIF = 'essai-theme';
+
+/**
+ * Quick 261211-4n4 : ajoute à l'origine du monde simulé (jamais au dépôt réel), en un seul commit, le thème FICTIF
+ * `essai-theme` en brouillon (copie de travail.yaml), sa couverture (copie de celle de travail : chaque case en
+ * `programme_non_publie` sans sources, celle d'essai-fictif en `mesures`), une mesure FICTIVE d'essai-fictif (relue par
+ * les deux agents si `mesureRelue`, sinon en brouillon), la source et l'archive fictives, et la relecture de toutes les
+ * cases par l'agent. La validation (preview) doit être sans erreur, sinon le helper lève. Rend le sha de l'origine.
+ */
+export function ajouterThemeFictifPret(m: MondeAuto, o: { slug: string; mesureRelue: boolean; modifier?: (yaml: string) => string }): string {
+  sh(m.depot, ['fetch', '-q', 'origin']);
+  sh(m.depot, ['reset', '-q', '--hard', 'origin/main']);
+  sh(m.depot, ['clean', '-fdq']);
+  const ecrireDepot = (rel: string, texte: string): void => {
+    mkdirSync(path.dirname(path.join(m.depot, rel)), { recursive: true });
+    writeFileSync(path.join(m.depot, rel), texte);
+  };
+  const travail = readFileSync(path.join(m.depot, 'src/content/themes/travail.yaml'), 'utf8');
+  const theme = travail
+    .replace(/^id: travail$/m, `id: ${THEME_FICTIF}`)
+    .replace(/^nom: .*$/m, "nom: Thème d'essai fictif")
+    .replace(/^ordre: .*$/m, 'ordre: 99')
+    .replace(/^statut_relecture: .*$/m, 'statut_relecture: brouillon');
+  if (theme === travail || !/^statut_relecture: brouillon$/m.test(theme)) throw new Error('thème travail inattendu');
+  ecrireDepot(`src/content/themes/${THEME_FICTIF}.yaml`, theme);
+  const couv = readFileSync(path.join(m.depot, 'src/content/couverture/travail.yaml'), 'utf8');
+  const entete = couv.slice(0, couv.indexOf('cases:\n')).replace(/^id: travail$/m, `id: ${THEME_FICTIF}`).replace(/^theme: travail$/m, `theme: ${THEME_FICTIF}`);
+  const personnes = [...couv.matchAll(/^ {2}- candidat: ([a-z0-9-]+)$/gm)].map((x) => x[1] as string);
+  if (!personnes.includes(FICHE_FICTIVE)) throw new Error('case travail de la personne fictive introuvable');
+  const cases = personnes
+    .map((c) => `  - candidat: ${c}\n    etat: ${c === FICHE_FICTIVE ? 'mesures' : 'programme_non_publie'}\n    verifie_le: 2026-11-10\n    verifie_par: Monde Auto Test\n`)
+    .join('');
+  ecrireDepot(`src/content/couverture/${THEME_FICTIF}.yaml`, `${entete}cases:\n${cases}`);
+  if (!existsSync(path.join(m.depot, SOURCE_FICTIVE))) {
+    const s = sourceEtArchiveFictives();
+    ecrireDepot(SOURCE_FICTIVE, s.source);
+    ecrireDepot(ARCHIVE_FICTIVE, s.archive);
+  }
+  const sousTheme = /^sous_themes:\n {2}- id: ([a-z0-9-]+)$/m.exec(theme)?.[1];
+  if (sousTheme === undefined) throw new Error('sous-thème du thème fictif introuvable');
+  const id = `${FICHE_FICTIVE}/${o.slug}`;
+  const mesure = readFileSync(path.join(FIXTURE_M1, 'src/content/mesures/elise-erard/guichet-unique.yaml'), 'utf8')
+    .replace('id: elise-erard/guichet-unique', `id: ${id}`)
+    .replace('candidat: elise-erard', `candidat: ${FICHE_FICTIVE}`)
+    .replace('theme: logement', `theme: ${THEME_FICTIF}`)
+    .replace(/^sous_theme: .*$/m, `sous_theme: ${sousTheme}`)
+    .replace('source: programme-commun-fictif', 'source: essai-fictif-programme')
+    .replace("Dans le programme commun fictif qu'elle présente avec Jean Imaginaire, ", 'Dans son programme fictif, ')
+    .replaceAll('Élise Érard', 'Essai Fictif');
+  ecrireDepot(`src/content/mesures/${id}.yaml`, o.modifier === undefined ? mesure : o.modifier(mesure));
+  const date = '2026-11-12';
+  const maintenant = (): Date => new Date('2026-11-12T10:00:00Z');
+  const r = relireParAgent(m.depot, { cases: personnes.map((c) => ({ theme: THEME_FICTIF, candidat: c })), statuts: [] }, date, maintenant);
+  if (!r.ok) throw new Error(`relecture des cases du thème fictif refusée : ${r.messages.join(' ; ')}`);
+  if (o.mesureRelue) {
+    const rm = relireMesuresParAgents(m.depot, [id], date, maintenant);
+    if (rm.relus.length !== 1) throw new Error(`relecture de la mesure fictive refusée : ${rm.messages.join(' ; ')}`);
+  }
+  // Lancé depuis le dépôt réel (ses node_modules), mais ne lit que la copie : --root vise le dépôt temporaire.
+  const v = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', 'validate.ts'), '--root', m.depot, '--mode', 'preview'], { cwd: REPO_ROOT, encoding: 'utf8', env: envDeBase(), maxBuffer: 64 * 1024 * 1024 });
+  if (v.status !== 0) throw new Error(`thème fictif invalide en preview : ${v.stdout.slice(-3000)} ${v.stderr.slice(-2000)}`);
+  const fichiers: Record<string, string> = {};
+  sh(m.depot, ['add', '--all']);
+  for (const rel of sh(m.depot, ['diff', '--cached', '--name-only']).split('\n')) {
+    if (rel !== '') fichiers[rel] = readFileSync(path.join(m.depot, rel), 'utf8');
+  }
+  return m.commitOrigineFichiers(fichiers, 'test: thème fictif prêt');
 }
 
 /** Source et archive fictives d'essai-fictif, copiées de la fixture M1. */
@@ -517,6 +587,9 @@ export function creerMondeAuto(o: OptionsMonde = {}): MondeAuto {
     // Quick 261211-3o6 (DEC-7) : la revue des mesures ne voit que les mesures fictives d'essai-fictif, jamais les
     // mesures réelles copiées du dépôt.
     mesuresRevisables: (id) => id.startsWith(`${FICHE_FICTIVE}/`),
+    // Quick 261211-4n4 (OUV-9) : l'ouverture automatique n'examine que les thèmes fictifs `essai-…`, jamais les thèmes
+    // réels copiés du dépôt.
+    themesOuvrables: (id) => id.startsWith('essai-'),
   };
 
   return {
