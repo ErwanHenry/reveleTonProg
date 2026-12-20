@@ -32,4 +32,6 @@ redactions:
     regroupement familial. Selon le texte, le regroupement familial doit être mieux encadré et doit
     donc diminuer. Le texte cité ne précise pas quelles règles changeraient, ni de combien le
     regroupement familial diminuerait, ni à quelle date. Il ne donne aucun chiffre.
-statut_relecture: brouillon
+statut_relecture: relu
+relecteur: deux agents d'IA Claude
+date_relecture: 2026-12-20

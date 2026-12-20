@@ -31,4 +31,6 @@ redactions:
     surmontées ensemble, qui tient ses citoyens à l’abri des tempêtes du monde. Ce passage donne une
     orientation. Il ne précise ni les mesures, ni les moyens, ni le calendrier. Il ne donne aucun
     chiffre.
-statut_relecture: brouillon
+statut_relecture: relu
+relecteur: deux agents d'IA Claude
+date_relecture: 2026-12-20

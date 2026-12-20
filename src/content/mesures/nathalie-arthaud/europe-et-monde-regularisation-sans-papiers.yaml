@@ -32,4 +32,6 @@ redactions:
     sans-papiers, ainsi que la liberté de circulation et d’installation pour chaque être humain de
     la planète. Le texte ne dit ni par quelle loi ni à quelle date ces mesures seraient mises en
     place, ni selon quelles conditions. Il ne donne aucun chiffre.
-statut_relecture: brouillon
+statut_relecture: relu
+relecteur: deux agents d'IA Claude
+date_relecture: 2026-12-20

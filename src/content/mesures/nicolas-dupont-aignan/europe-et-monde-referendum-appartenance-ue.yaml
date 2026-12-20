@@ -17,4 +17,6 @@ redactions:
     Nicolas Dupont-Aignan veut organiser un [[référendum|referendum]]. Les Français voteraient sur une question. La question est de savoir si la France reste dans l'[[Union européenne|union-europeenne]]. Le texte ne dit pas quand ce vote aurait lieu. Il ne dit pas ce qui se passerait ensuite.
   aine: >-
     Dans le projet de Debout la France, Nicolas Dupont-Aignan propose d'organiser un référendum sur l'appartenance de la France à l'Union européenne. Un référendum est un vote par lequel les citoyens répondent directement à une question. Le texte cité ne précise ni la question exacte posée, ni la date du vote, ni les conséquences selon le résultat. Il ne donne aucun chiffre ni aucun coût.
-statut_relecture: brouillon
+statut_relecture: relu
+relecteur: deux agents d'IA Claude
+date_relecture: 2026-12-20
