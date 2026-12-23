@@ -17,4 +17,6 @@ redactions:
     Anasse Kazib veut un salaire minimum de 2000 euros [[net|salaire-net]]. Il veut augmenter les salaires de 500 euros. Il veut aussi augmenter toutes les allocations. Les salaires suivraient la hausse des prix, c'est l'[[inflation]]. Le texte ne dit pas qui paierait.
   aine: >-
     Anasse Kazib propose, dans son programme de campagne, un salaire minimum (SMIC) à 2000 € net, la revalorisation de toutes les allocations et une augmentation des salaires de 500 €. Il propose aussi une indexation sur l'inflation, c'est-à-dire un ajustement en fonction de la hausse des prix. Le programme ne précise pas si les 500 € s'ajouteraient au SMIC annoncé, ni comment ces hausses seraient financées, ni leur calendrier.
-statut_relecture: brouillon
+statut_relecture: relu
+relecteur: deux agents d'IA Claude
+date_relecture: 2026-12-23
