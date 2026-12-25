@@ -26,9 +26,14 @@
 //   - demande d'Erwan du 2026-12-11 (quick 261211-3o6, PR A) : quand ni le jeu ni la reprise n'ont rien commité, les
 //     mesures en brouillon qui passent tous les contrôles déterministes (revue-mesures.ts) sont relues par les deux
 //     mêmes agents et marquées `relu` si les deux confirment (reviserMesures) ; `relu` reste invisible en production.
+//   - demande d'Erwan du 2026-12-11 (quick 261211-4n4, PR B, mode strict d'abord) : quand ni la reprise ni la revue des
+//     mesures n'ont rien commité ni rien à annoncer, un thème fermé dont tout le périmètre est relu est ouvert au public
+//     (ouvrirThemePret : ligne de config/publication.yml, publier en bibliothèque, garde étroite, commit
+//     `publication(theme): <id>`) ; drapeau config/automate.yml, échec fermé ; un blocage durable donne une alerte unique.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { motsInterdits } from '../../../src/lib/content-core/rules/text/forbidden.ts';
 import { lireYamlPlafonne } from '../../../src/lib/content-core/yaml-plafonne.ts';
 import { lireLigneResultat } from '../deploiement/auto.ts';
 import { evaluerGelAuto } from '../deploiement/gel-auto.ts';
@@ -47,7 +52,10 @@ import type { ClassementVeille, Mouvement } from './classer.ts';
 import { CODES_TRANSITOIRES } from './codes-auto.ts';
 import type { CodeArret, CodeAuto } from './codes-auto.ts';
 import { ajouterBoite, envoyerAlerteAuto, texteAlerteAuto, viderBoite } from './alertes-auto.ts';
-import { ecrireEtatAuto, ecrireReportsVerrou, lireEtatAuto, lireReportsVerrou } from './etat-auto.ts';
+import { BLOCAGES_MAX, ecrireEtatAuto, ecrireReportsVerrou, lireEtatAuto, lireReportsVerrou } from './etat-auto.ts';
+import { lireConfigAutomate } from './config-automate.ts';
+import { SUJET_OUVERTURE, corpsCommitOuverture, empreinteBlocage, evaluerThemes, ouvrirTheme } from './ouverture-themes.ts';
+import type { EvaluationTheme } from './ouverture-themes.ts';
 import type { EtatAuto } from './etat-auto.ts';
 import { RefusDecider, ligneAmont } from './decider.ts';
 import { dossierVerrou, ecrirePrive, lireEtat } from './etat.ts';
@@ -66,7 +74,7 @@ import {
   synchroniserCouverture,
 } from './ecriture-auto.ts';
 import { cheminsAuto, modeAuto } from './mode-auto.ts';
-import { verifierPerimetre, verifierPerimetreMesures, verifierPerimetreReprise } from './perimetre-ecriture.ts';
+import { verifierPerimetre, verifierPerimetreMesures, verifierPerimetreOuverture, verifierPerimetreReprise } from './perimetre-ecriture.ts';
 import {
   REVUE_TENTATIVES_MAX,
   SUJET_REVUE_MESURES,
@@ -127,6 +135,11 @@ export interface DependancesAuto {
    * la CLI ; défaut toutes.
    */
   mesuresRevisables?: (id: string) => boolean;
+  /**
+   * Quick 261211-4n4 (OUV-9) : filtre des thèmes que l'ouverture automatique examine. Injection de test, jamais exposée
+   * par la CLI ; défaut tous.
+   */
+  themesOuvrables?: (id: string) => boolean;
 }
 
 export type Preparation =
@@ -555,7 +568,7 @@ async function executerPassage(
   const textesSource = new Map<string, string>();
   const confirmes: typeof aVerifier = [];
   const reserver = (r: ReserveAuto): void => {
-    if (ID_CANDIDAT.test(r.fiche)) j.reserves.push(r);
+    if ('fiche' in r && ID_CANDIDAT.test(r.fiche)) j.reserves.push(r);
   };
   for (const v of aVerifier) {
     const t = await d.recupererTexte(v.m.url);
@@ -788,7 +801,9 @@ export const SUITE_DEPLOIEMENT: Record<string, { code: CodeAuto; phase: PhaseAut
 // `reprise_epuisee` (quick 261208-gbf) : deux statuts épuisés sous la même empreinte sont deux alertes ; l'unicité vient
 // du compteur de la reprise (une seule alerte par statut, au troisième refus).
 // `revue_epuisee` (quick 261211-3o6) : de même, une alerte par mesure épuisée, au troisième refus.
-const TOUJOURS_ANNONCEES: readonly CodeAuto[] = ['publie', 'deja_en_ligne', 'main_en_ligne', 'reprise_epuisee', 'revue_epuisee'];
+// `theme_ouvert` et `theme_bloque` (quick 261211-4n4) : chaque ouverture est dite ; l'unicité d'un blocage vient de son
+// empreinte gardée dans l'état (blocagesThemes), pas de la dernière alerte.
+const TOUJOURS_ANNONCEES: readonly CodeAuto[] = ['publie', 'deja_en_ligne', 'main_en_ligne', 'reprise_epuisee', 'revue_epuisee', 'theme_ouvert', 'theme_bloque'];
 const SHA40 = /^[0-9a-f]{40}$/;
 const REPORTS_VERROU_ALERTE = 3;
 
@@ -896,10 +911,13 @@ async function appliquerSuite(p: Passage, resultat: string, sha: string): Promis
     e.empreinteTraitee = e.empreinteEnCours ?? e.empreinteTraitee;
     e.empreinteEnCours = null;
   }
-  const contenu: ContenuAlerte = { code: suite.code, empreinte, comptes: e.comptes, sha, rapport: e.rapport, fiches: e.fiches, mode: 'publier', reserves: e.reserves };
+  // Quick 261211-4n4 (OUV-8) : la mise en ligne d'un commit d'ouverture (y compris en reprise d'un pousse_non_deploye)
+  // est dite `theme_ouvert`.
+  const code: CodeAuto = suite.code === 'publie' && e.reserves.some((r) => r.genre === 'theme_ouvert') ? 'theme_ouvert' : suite.code;
+  const contenu: ContenuAlerte = { code, empreinte, comptes: e.comptes, sha, rapport: e.rapport, fiches: e.fiches, mode: 'publier', reserves: e.reserves };
   await alerter(p, contenu);
   if (suite.phase === 'repos') e.sha = null;
-  return termine(p, suite.code, suite.phase === 'repos' ? 0 : 3, sha, e.rapport);
+  return termine(p, code, suite.phase === 'repos' ? 0 : 3, sha, e.rapport);
 }
 
 /** Lance deploy:auto deployer <sha> dans le worktree dédié et applique le résultat. */
@@ -1109,6 +1127,25 @@ function preExaminerABlanc(p: Passage): void {
   // Quick 261211-3o6 : recensement bon marché des mesures en brouillon seulement (aucun agent, aucun compteur).
   const mesures = recenserMesuresAuto(p);
   if (mesures.length > 0) p.d.journal(`auto : à blanc : ${mesures.length} mesure(s) en brouillon seraient examinées pour la revue des agents`);
+  // Quick 261211-4n4 : évaluation du worktree tel quel, aucune écriture, aucun état modifié, jamais d'arrêt.
+  try {
+    const wt = p.chemins.worktree;
+    const cfg = themesFermes(p).length > 0 ? lireConfigAutomate(wt) : { ouverture: false, ecartement: false };
+    if (cfg.ouverture) {
+      const maintenant = p.d.maintenant();
+      const pret = evaluerThemes(wt, {
+        filtre: p.d.themesOuvrables ?? ((): boolean => true),
+        revuesMesures: p.etat.revuesMesures,
+        reprisesBrouillons: p.etat.reprisesBrouillons,
+        ecartementAutorise: cfg.ecartement,
+        date: dateParis(maintenant),
+        maintenant,
+      }).find((e) => e.pret);
+      if (pret !== undefined) p.d.journal(`auto : à blanc : thème ${pret.theme} prêt à l'ouverture (${pret.mesures} mesure(s))`);
+    }
+  } catch {
+    // pré-examen à blanc : jamais d'arrêt
+  }
 }
 
 type IssueReprise =
@@ -1514,6 +1551,178 @@ async function reviserMesures(p: Passage): Promise<IssueReprise> {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Quick 261211-4n4 : ouverture automatique des thèmes (demande d'Erwan du 2026-12-11, choix « Review, then open
+// themes » ; 2026-12-12 : mode strict d'abord). Choix OUV-1 à OUV-10 du plan, dits au RUNBOOK (« Ouverture des
+// thèmes »). Seulement en publication, quand ni la reprise des statuts ni la revue des mesures n'ont rien commité ni
+// rien à annoncer (OUV-4) : un commit et une alerte par passage au plus. Fail-closed : dans le doute, rien n'est ouvert.
+// ---------------------------------------------------------------------------------------------------------------
+
+const DOSSIER_THEMES = 'src/content/themes';
+const RE_FICHIER_THEME = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.yaml$/;
+
+/** Pré-examen bon marché (OUV-4) : thèmes non publiés du worktree tel quel, filtre injecté (OUV-9). Jamais d'arrêt. */
+function themesFermes(p: Passage): string[] {
+  const wt = p.chemins.worktree;
+  if (!existsSync(path.join(wt, '.git'))) return [];
+  const filtre = p.d.themesOuvrables ?? ((): boolean => true);
+  try {
+    const out: string[] = [];
+    for (const f of readdirSync(path.join(wt, DOSSIER_THEMES)).sort()) {
+      const id = RE_FICHIER_THEME.exec(f)?.[1];
+      if (id === undefined || !filtre(id)) continue;
+      try {
+        const rel = `${DOSSIER_THEMES}/${f}`;
+        const doc = lireYamlPlafonne(readFileSync(path.join(wt, rel), 'utf8'), rel);
+        if (doc.statut_relecture !== 'publie') out.push(id);
+      } catch {
+        // fichier illisible : ignoré par le pré-examen (la validation le refusera)
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Rapport local de l'ouverture (0600) : tous les thèmes examinés, bloqueurs définitifs ou non. */
+function lignesOuverture(evs: readonly EvaluationTheme[]): string[] {
+  const out: string[] = [];
+  for (const ev of evs) {
+    out.push(`- thème ${enCode(ev.theme)} : ${ev.pret ? 'prêt' : ev.bloqueVie ? 'bloqué (décision humaine requise)' : 'en attente'} (${ev.mesures} mesure(s))`);
+    for (const b of ev.bloqueurs) out.push(`  - ${enCode(b.cible)} : ${b.raison}${b.definitif ? '' : ' (non définitif)'}`);
+  }
+  return out;
+}
+
+/**
+ * Ouverture d'un thème prêt en mode publication : garde de gel, worktree sur main, version en ligne située, drapeau
+ * config/automate.yml (OUV-1), évaluation stricte (OUV-2, OUV-3, OUV-5), écriture par ajouterThemeOuvert puis publier,
+ * validation de production, garde étroite (verifierPerimetreOuverture), un commit de l'automate, ci:local sur ce
+ * commit. La publication (publierCommit) est faite par l'appelant. Sans ouverture : blocages durables (OUV-6).
+ * Journal, état et alerte : identifiants et nombres seulement.
+ */
+async function ouvrirThemePret(p: Passage): Promise<IssueReprise> {
+  const { d, chemins } = p;
+  const wt = chemins.worktree;
+  const delais = delaisDe(d);
+  const env = envDeBase();
+  const filtre = d.themesOuvrables ?? ((): boolean => true);
+  if (themesFermes(p).length === 0) return { code: 'rien', rapport: null, reserves: [], fiches: [] };
+  if (evaluerGelAuto(d.maintenant()).gele) return { code: 'rien', rapport: null, reserves: [], fiches: [] };
+
+  const j: Journal = { lignes: [], verdicts: [], coutUsd: 0, comptes: null, fiches: [], aNettoyer: false, reserves: [] };
+  const note = (l: string): void => {
+    j.lignes.push(l);
+    d.journal(`auto : ${l}`);
+  };
+  const empreinteRapport = p.etat.empreinteTraitee ?? '';
+  const ecrireRapport = (code: string, erreur: string | null): string => {
+    const t = d.maintenant();
+    const f = path.join(chemins.rapports, `${dateParis(t)}-ouverture-${heureParis(t)}.md`);
+    ecrirePrive(f, rapportMarkdown(d, j, code, 'publier', empreinteRapport, erreur));
+    return f;
+  };
+  const gitWt = (args: string[]): { status: number | null; stdout: string; stderr: string } => executerControle(d, `git ${args[0] ?? ''}`, 'git', args, { cwd: wt, timeoutMs: delais.gitMs });
+  const nettoyer = (): void => {
+    d.executer('git', ['reset', '--hard', '--quiet', 'origin/main'], { cwd: wt, timeoutMs: 120_000 });
+    d.executer('git', ['clean', '-fdq'], { cwd: wt, timeoutMs: 120_000 });
+  };
+  const rapportSur = (code: string, erreur: string | null): string | null => {
+    try {
+      return ecrireRapport(code, erreur);
+    } catch {
+      return null;
+    }
+  };
+
+  try {
+    const tete = worktreeSurMain(d, chemins, note);
+    j.aNettoyer = true;
+    const situation = await situerEnLigne(d, 'publier', wt, tete);
+    if (situation.etat === 'inconnu') throw new Arret('main_non_deploye', situation.raison);
+    if (situation.etat === 'en_retard') throw new Arret('main_a_avance', `${situation.raison} : main a avancé depuis sa vérification par ce passage`);
+
+    // OUV-1 : drapeau versionné, lu sur origin/main, échec fermé.
+    const cfg = lireConfigAutomate(wt);
+    if (!cfg.ouverture) {
+      note('ouverture automatique désactivée ou illisible (config/automate.yml)');
+      nettoyer();
+      return { code: 'rien', rapport: null, reserves: [], fiches: [] };
+    }
+    const maintenant = d.maintenant();
+    const date = dateParis(maintenant);
+    const evs = evaluerThemes(wt, { filtre, revuesMesures: p.etat.revuesMesures, reprisesBrouillons: p.etat.reprisesBrouillons, ecartementAutorise: cfg.ecartement, date, maintenant });
+    const prets = evs.filter((e) => e.pret);
+    note(`ouverture des thèmes : ${evs.length} thème(s) fermé(s) examiné(s), ${prets.length} prêt(s)`);
+
+    // OUV-4 : premier thème prêt par id ; un refus d'écriture restaure et passe au suivant (une ouverture au plus).
+    for (const ev of prets) {
+      const o = ouvrirTheme(wt, ev, { date, maintenant });
+      if (!o.ok) {
+        nettoyer();
+        ev.pret = false;
+        ev.bloqueurs = [...ev.bloqueurs, { cible: `theme:${ev.theme}`, raison: 'validation_apres_ecriture', definitif: true }];
+        ev.bloqueVie = ev.mesures > 0 && ev.bloqueurs.every((b) => b.definitif);
+        ev.empreinte = ev.bloqueVie ? empreinteBlocage(ev.bloqueurs) : null;
+        note(`ouverture du thème ${ev.theme} refusée à l'écriture (validation_apres_ecriture)`);
+        for (const r of o.raisons) j.verdicts.push(`- thème ${enCode(ev.theme)} : refus ${enCode(r.slice(0, 300))}`);
+        continue;
+      }
+      j.verdicts.push(...lignesOuverture(evs));
+      note(`thème ${ev.theme} ouvert : ${o.mesures} mesure(s), ${o.cases} case(s) passée(s) à mesures`);
+      if (executerControle(d, 'validation de production', d.node, ['scripts/validate.ts', '--root', wt, '--mode', 'production'], { cwd: wt, timeoutMs: delais.validationMs, env }).status !== 0) {
+        throw new Arret('controle_rouge', 'validation de production en échec');
+      }
+      d.apresEcriture?.(wt);
+      if (gitWt(['add', '--all', '--', 'config/publication.yml', 'src/content/themes', 'src/content/mesures', 'src/content/couverture', 'relecture']).status !== 0) throw new Arret('controle_rouge', 'git add impossible');
+      const perimetre = verifierPerimetreOuverture(wt, (c, a, op) => executerControle(d, 'garde de périmètre', c, a, op ?? {}), { theme: ev.theme, mesures: ev.aPublier, cases: ev.caseMesures });
+      const hors = gitWt(['status', '--porcelain', '--untracked-files=all']).stdout.split('\n').filter((l) => l !== '' && !/^[AMDR] /.test(l));
+      if (!perimetre.ok || hors.length > 0) {
+        const raisons = perimetre.ok ? [] : perimetre.raisons.map((r) => `${r.raison} : ${r.fichier}`);
+        throw new Arret('perimetre_ecriture', [...raisons, ...hors.map((l) => `hors périmètre : ${l.slice(3)}`)].join(' ; '));
+      }
+      const sujet = SUJET_OUVERTURE(ev.theme);
+      const corps = corpsCommitOuverture(ev.theme, o.mesures, o.cases, ev.ecartees.length);
+      for (const t of [sujet, corps]) {
+        if (motsInterdits(t, { exempterCitations: false }).length > 0 || t.includes('\u2013') || t.includes('\u2014')) throw new Arret('controle_rouge', 'message de commit refusé');
+      }
+      const commit = gitWt(['-c', `user.name=${IDENTITE_AUTOMATE.nom}`, '-c', `user.email=${IDENTITE_AUTOMATE.email}`, '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', sujet, '-m', corps]);
+      if (commit.status !== 0) throw new Arret('controle_rouge', 'git commit impossible');
+      const sha = gitWt(['rev-parse', 'HEAD']).stdout.trim();
+      j.aNettoyer = false;
+      note(`commit local ${sha.slice(0, 12)} (ouverture du thème ${ev.theme})`);
+      await ciLocalSurCommit(d, chemins, sha, note, []);
+      const comptes = `ouverture du thème ${ev.theme} : ${o.mesures} mesure(s)`;
+      j.comptes = comptes;
+      const rapport = rapportSur('pret', null) ?? '';
+      return { code: 'pret', sha, comptes, fiches: [], rapport, reserves: [{ genre: 'theme_ouvert', theme: ev.theme, nombre: o.mesures }] };
+    }
+
+    // Aucun thème ouvert : blocages durables (OUV-6), une alerte groupée par passage au plus.
+    nettoyer();
+    j.aNettoyer = false;
+    const gardes = new Map(p.etat.blocagesThemes.map((b) => [b.theme, b.empreinte]));
+    const reserves: ReserveAuto[] = [];
+    for (const ev of evs) {
+      if (!ev.bloqueVie || ev.empreinte === null || gardes.get(ev.theme) === ev.empreinte) continue;
+      const definitifs = ev.bloqueurs.filter((b) => b.definitif).sort((a, b) => (a.cible < b.cible ? -1 : a.cible > b.cible ? 1 : 0));
+      for (const b of definitifs) reserves.push({ genre: 'theme_bloque', theme: ev.theme, cible: b.cible, raison: b.raison });
+    }
+    p.etat.blocagesThemes = evs.filter((e) => e.bloqueVie && e.empreinte !== null).map((e) => ({ theme: e.theme, empreinte: e.empreinte as string })).slice(0, BLOCAGES_MAX);
+    j.verdicts.push(...lignesOuverture(evs));
+    if (reserves.length > 0) note(`ouverture des thèmes : ${new Set(reserves.map((r) => (r.genre === 'theme_bloque' ? r.theme : ''))).size} thème(s) nouvellement bloqué(s)`);
+    const rapport = evs.length > 0 ? rapportSur('rien', null) : null;
+    return { code: 'rien', rapport, reserves, fiches: [] };
+  } catch (e) {
+    const code: CodeArret = e instanceof Arret ? e.code : 'controle_rouge';
+    const message = e instanceof Error ? e.message : String(e);
+    if (j.aNettoyer) nettoyer();
+    d.journal(`auto : ouverture des thèmes : arrêt ${code}`);
+    return { code, fiches: [], rapport: rapportSur(code, message) };
+  }
+}
+
 /**
  * Étape (9), publication d'un commit testé par ci:local : gel rejoué, moyen de poussée, intention `poussee_en_cours`,
  * avance rapide, `pousse_non_deploye`, déploiement. Partagée par le jeu et par la reprise des brouillons (quick
@@ -1629,6 +1838,8 @@ export async function executerPassageAuto(d: DependancesAuto, o: OptionsAuto = {
       p.etat.reprisesBrouillons = [];
       // Quick 261211-3o6 : chaque mesure en brouillon a droit à trois nouvelles revues par les agents.
       p.etat.revuesMesures = [];
+      // Quick 261211-4n4 (OUV-6, 2026-12-11) : chaque thème bloqué à vie est de nouveau annoncé.
+      p.etat.blocagesThemes = [];
     }
     // (5) Reprise d'un commit poussé mais non déployé, ou état retenu.
     if (p.etat.phase === 'pousse_non_deploye') return await reprendreDeploiement(p, gel);
@@ -1671,7 +1882,21 @@ export async function executerPassageAuto(d: DependancesAuto, o: OptionsAuto = {
         return termine(p, v.code, 3, null, v.rapport);
       }
       const rapport = v.rapport ?? r.rapport;
-      if (reserves.length === 0) return termine(p, codeBase, 0, mainDeployee, rapport);
+      // Quick 261211-4n4 (OUV-4) : ni la reprise ni la revue n'ont rien commité ni rien à annoncer : ouverture d'un
+      // thème prêt (un commit et une alerte par passage au plus) ; sinon l'ouverture attend le passage suivant.
+      if (reserves.length === 0) {
+        const o = await ouvrirThemePret(p);
+        if (o.code === 'pret') return await publierCommit(p, { sha: o.sha, comptes: o.comptes, fiches: [], rapport: o.rapport, empreinte: p.etat.empreinteTraitee, reserves: o.reserves });
+        if (o.code !== 'rien') {
+          await alerter(p, { code: o.code, empreinte: empreinteVeille(), fiches: o.fiches, rapport: o.rapport, mode: 'publier' });
+          return termine(p, o.code, 3, null, o.rapport);
+        }
+        if (o.reserves.length > 0) {
+          await alerter(p, { code: 'theme_bloque', empreinte: empreinteVeille(), fiches: [], reserves: o.reserves, rapport: o.rapport, mode: 'publier' });
+          return termine(p, 'theme_bloque', 0, mainDeployee, o.rapport);
+        }
+        return termine(p, codeBase, 0, mainDeployee, o.rapport ?? rapport);
+      }
       const code: CodeAuto = r.reserves.length > 0 ? 'reprise_epuisee' : 'revue_epuisee';
       await alerter(p, { code, empreinte: empreinteVeille(), fiches, reserves, rapport, mode: 'publier' });
       return termine(p, code, 0, mainDeployee, rapport);
