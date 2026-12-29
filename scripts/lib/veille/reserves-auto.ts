@@ -11,6 +11,7 @@ import { MOTIFS_RENONCEMENT } from '../rapport-import.ts';
 import { statutRetenu } from '../../../src/lib/content-core/rules/equite.ts';
 import { ID_CANDIDAT } from './identite.ts';
 import { ID_MESURE } from './revue-mesures.ts';
+import { estRaisonBlocage } from './ouverture-themes.ts';
 
 export type MotifRenoncement = (typeof MOTIFS_RENONCEMENT)[number];
 
@@ -20,7 +21,11 @@ export type ReserveAuto =
   | { genre: 'identite_repli'; fiche: string }
   | { genre: 'mesures_retirees'; fiche: string; nombre: number }
   /** Quick 261211-3o6 : mesure laissée en brouillon par la revue des agents ; `mesure` commence par `<fiche>/`. */
-  | { genre: 'mesure_non_relue'; fiche: string; mesure: string; raison: 'revue_epuisee' | 'ecriture_refusee' };
+  | { genre: 'mesure_non_relue'; fiche: string; mesure: string; raison: 'revue_epuisee' | 'ecriture_refusee' }
+  /** Quick 261211-4n4 (OUV-8) : thème ouvert par l'automate, nombre de mesures publiées. Sans fiche. */
+  | { genre: 'theme_ouvert'; theme: string; nombre: number }
+  /** Quick 261211-4n4 (OUV-6) : thème qui reste fermé, une réserve par cible bloquante et sa raison fermée. Sans fiche. */
+  | { genre: 'theme_bloque'; theme: string; cible: string; raison: string };
 
 export const RESERVES_MAX = 50;
 
@@ -71,6 +76,10 @@ export function ligneReserve(r: ReserveAuto): string {
       return `mesures retirées des thèmes ${r.fiche} : ${r.nombre}`;
     case 'mesure_non_relue':
       return `mesure non relue ${r.mesure} (${r.raison})`;
+    case 'theme_ouvert':
+      return `thème ouvert ${r.theme} : ${r.nombre} mesure(s)`;
+    case 'theme_bloque':
+      return `thème bloqué ${r.theme} : ${r.cible} (${r.raison})`;
   }
 }
 
@@ -80,9 +89,36 @@ const clesExactes = (o: Record<string, unknown>, cles: readonly string[]): boole
   return k.length === a.length && k.every((c, i) => c === a[i]);
 };
 
+const SLUG_THEME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const slugTheme = (v: unknown): v is string => typeof v === 'string' && v.length <= 80 && SLUG_THEME.test(v);
+const SEG_MESURE = ID_MESURE.source.replace(/^\^/, '').replace(/\$$/, '');
+const SEG_FICHE = ID_CANDIDAT.source.replace(/^\^/, '').replace(/\$$/, '');
+const RE_CIBLE_BLOCAGE = new RegExp(`^(?:mesure:(?:${SEG_MESURE})|statut:(?:${SEG_FICHE})|case:(?<tc>[a-z0-9]+(?:-[a-z0-9]+)*)/(?:${SEG_FICHE})|theme:(?<tt>[a-z0-9]+(?:-[a-z0-9]+)*))$`);
+
+/** Quick 261211-4n4 : cible bloquante d'un thème ; pour case et theme, le thème de la cible est celui de la réserve. */
+function cibleBlocageValide(cible: unknown, theme: string): cible is string {
+  if (typeof cible !== 'string' || cible.length > 200) return false;
+  const m = RE_CIBLE_BLOCAGE.exec(cible);
+  if (m === null) return false;
+  const t = m.groups?.tc ?? m.groups?.tt;
+  return t === undefined || t === theme;
+}
+
 function lireReserve(v: unknown): ReserveAuto | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
+  // Quick 261211-4n4 : réserves de thème, sans fiche, lues avant le contrôle de `fiche`.
+  if (o.genre === 'theme_ouvert') {
+    if (!clesExactes(o, ['genre', 'theme', 'nombre']) || !slugTheme(o.theme)) return null;
+    const n = o.nombre;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > NOMBRE_MESURES_MAX) return null;
+    return { genre: 'theme_ouvert', theme: o.theme, nombre: n };
+  }
+  if (o.genre === 'theme_bloque') {
+    if (!clesExactes(o, ['genre', 'theme', 'cible', 'raison']) || !slugTheme(o.theme)) return null;
+    if (!cibleBlocageValide(o.cible, o.theme) || !estRaisonBlocage(o.raison)) return null;
+    return { genre: 'theme_bloque', theme: o.theme, cible: o.cible, raison: o.raison };
+  }
   if (typeof o.fiche !== 'string' || !ID_CANDIDAT.test(o.fiche)) return null;
   const fiche = o.fiche;
   if (o.genre === 'motif') {

@@ -42,7 +42,9 @@ export type RaisonPerimetre =
   | 'suppression'
   | 'relecture'
   | 'reprise'
-  | 'revue_mesures';
+  | 'revue_mesures'
+  /** Quick 261211-4n4 : commit d'ouverture d'un thème (verifierPerimetreOuverture). */
+  | 'ouverture';
 
 const CORRESPONDANCES = 'data/import/correspondances.yaml';
 /** Seul fichier écrit par l'automate sous relecture/ (WR-06, revue 10.3) ; tout autre fichier du dossier est hors liste. */
@@ -406,4 +408,191 @@ function lignesMesureAutorisees(ajoutees: readonly string[], retirees: readonly 
     pris.add(k);
   }
   return pris.size === AJOUTS_MESURE.length;
+}
+
+// ---- Ouverture des thèmes (quick 261211-4n4) ----
+
+const LISTE_PUBLICATION = 'config/publication.yml';
+const SLUG_THEME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** Ligne ajoutée au journal par l'ouverture : action publier, relecteur des deux agents, empreinte, date du jour. */
+function cibleOuverture(ligne: string): string | null {
+  let o: unknown;
+  try {
+    o = JSON.parse(ligne);
+  } catch {
+    return null;
+  }
+  const r = objet(o);
+  if (r === null) return null;
+  if (r.action !== 'publier' || r.relecteur !== RELECTEUR_MESURES || typeof r.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(r.sha256)) return null;
+  if (typeof r.date !== 'string' || !JOUR.test(r.date) || typeof r.cible !== 'string') return null;
+  return r.cible;
+}
+
+/**
+ * Quick 261211-4n4 (T-4n4-01) : garde du commit d'ouverture d'un thème. Fichiers admis, rien d'autre :
+ * config/publication.yml (une ligne `  - <theme>` ajoutée, ou `themes_ouverts: []` remplacé par la liste d'un élément) ;
+ * le fichier du thème (brouillon -> publie, relecteur des deux agents, date au jour, tout le reste égal) ; chaque mesure
+ * ciblée (relu -> publie sur ce thème, tout le reste égal) ; la couverture du thème si des cases sont listées (seules
+ * ces cases changent, etat -> mesures, verifie_le, verifie_par) ; le journal (aucune ligne retirée, exactement une ligne
+ * publier par mesure, par case listée et pour le thème). Raison `ouverture` (`suppression` pour D ou R). Les raisons
+ * citent des chemins, jamais le contenu des lignes.
+ */
+export function verifierPerimetreOuverture(
+  racine: string,
+  executer: Executer,
+  cible: { theme: string; mesures: readonly string[]; cases: readonly string[] },
+): { ok: true } | { ok: false; raisons: { raison: RaisonPerimetre; fichier: string }[] } {
+  const raisons: { raison: RaisonPerimetre; fichier: string }[] = [];
+  const noter = (raison: RaisonPerimetre, fichier: string): void => {
+    if (!raisons.some((r) => r.raison === raison && r.fichier === fichier)) raisons.push({ raison, fichier });
+  };
+  const git = (args: string[]): { ok: boolean; stdout: string } => {
+    const r = executer('git', args, { cwd: racine, timeoutMs: 60_000 });
+    return { ok: r.status === 0, stdout: r.stdout };
+  };
+  const theme = cible.theme;
+  if (!SLUG_THEME.test(theme) || !cible.mesures.every((id) => ID_MESURE.test(id)) || !cible.cases.every((id) => ID_CANDIDAT.test(id))) {
+    return { ok: false, raisons: [{ raison: 'ouverture', fichier: '(cible invalide)' }] };
+  }
+  const fichierTheme = `src/content/themes/${theme}.yaml`;
+  const fichierCouverture = `src/content/couverture/${theme}.yaml`;
+  const fichiersMesures = new Map(cible.mesures.map((id) => [`src/content/mesures/${id}.yaml`, id]));
+
+  const liste = git(['diff', '--cached', '--no-renames', '--name-status', '-z']);
+  if (!liste.ok) return { ok: false, raisons: [{ raison: 'ouverture', fichier: '(diff indexé illisible)' }] };
+  const parts = liste.stdout.split('\0').filter((p) => p !== '');
+  let themeVu = false;
+  let journal = false;
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const statut = parts[i] as string;
+    const fichier = parts[i + 1] as string;
+    const d = git(['diff', '--cached', '-U0', '--no-color', '--', fichier]);
+    if (!d.ok) noter('ouverture', fichier);
+    const ajoutees: string[] = [];
+    const retirees: string[] = [];
+    for (const ligne of d.ok ? d.stdout.split('\n') : []) {
+      if (ligne.startsWith('+++') || ligne.startsWith('---')) continue;
+      if (ligne[0] === '+') ajoutees.push(ligne.slice(1));
+      else if (ligne[0] === '-') retirees.push(ligne.slice(1));
+    }
+    // Règle texte_source de verifierPerimetre, reprise telle quelle.
+    if ([...ajoutees, ...retirees].some((l) => /\btexte_source:/.test(l))) noter('texte_source', fichier);
+    if (statut.startsWith('D') || statut.startsWith('R')) {
+      noter('suppression', fichier);
+      continue;
+    }
+    if (statut !== 'M') {
+      noter('ouverture', fichier);
+      continue;
+    }
+    if (fichier === LISTE_PUBLICATION) {
+      const ligne = `  - ${theme}`;
+      const ajout = retirees.length === 0 && ajoutees.length === 1 && ajoutees[0] === ligne;
+      const depuisVide = retirees.length === 1 && retirees[0] === 'themes_ouverts: []' && ajoutees.length === 2 && ajoutees[0] === 'themes_ouverts:' && ajoutees[1] === ligne;
+      if (!ajout && !depuisVide) noter('ouverture', fichier);
+      continue;
+    }
+    if (fichier === JOURNAL_RELECTURE) {
+      journal = true;
+      continue;
+    }
+    if (fichier === fichierTheme) {
+      themeVu = true;
+      if (!themeOuvertAutorise(git, fichier, theme)) noter('ouverture', fichier);
+      continue;
+    }
+    const id = fichiersMesures.get(fichier);
+    if (id !== undefined) {
+      if (!mesurePublieeAutorisee(git, fichier, id, theme) || retirees.length !== 1 || retirees[0] !== 'statut_relecture: relu' || ajoutees.length !== 1 || ajoutees[0] !== 'statut_relecture: publie') {
+        noter('ouverture', fichier);
+      }
+      continue;
+    }
+    if (fichier === fichierCouverture && cible.cases.length > 0) {
+      if (!casesAutorisees(git, fichier, theme, cible.cases)) noter('ouverture', fichier);
+      continue;
+    }
+    noter('ouverture', fichier);
+  }
+  if (!themeVu) noter('ouverture', fichierTheme);
+
+  // Journal : aucune ligne retirée ; exactement une ligne publier par mesure, par case listée et pour le thème.
+  const attendues = [...cible.mesures.map((id) => `mesure:${id}`), ...cible.cases.map((id) => `case:${theme}/${id}`), `theme:${theme}`];
+  const d = journal ? git(['diff', '--cached', '-U0', '--no-color', '--', JOURNAL_RELECTURE]) : { ok: true, stdout: '' };
+  if (!d.ok) noter('ouverture', JOURNAL_RELECTURE);
+  const vus = new Map<string, number>();
+  for (const ligne of d.stdout.split('\n')) {
+    if (ligne.startsWith('+++') || ligne.startsWith('---')) continue;
+    if (ligne[0] === '-') noter('ouverture', JOURNAL_RELECTURE);
+    if (ligne[0] !== '+') continue;
+    const c = cibleOuverture(ligne.slice(1));
+    if (c === null || !attendues.includes(c)) noter('ouverture', JOURNAL_RELECTURE);
+    else vus.set(c, (vus.get(c) ?? 0) + 1);
+  }
+  if (attendues.some((c) => vus.get(c) !== 1)) noter('ouverture', JOURNAL_RELECTURE);
+  return raisons.length === 0 ? { ok: true } : { ok: false, raisons };
+}
+
+function lireDeuxVersions(git: (args: string[]) => { ok: boolean; stdout: string }, fichier: string): { avant: Record<string, unknown>; apres: Record<string, unknown> } | null {
+  const tete = git(['show', `HEAD:${fichier}`]);
+  const index = git(['show', `:${fichier}`]);
+  if (!tete.ok || !index.ok) return null;
+  try {
+    return { avant: lireYamlPlafonne(tete.stdout, fichier), apres: lireYamlPlafonne(index.stdout, fichier) };
+  } catch {
+    return null;
+  }
+}
+
+function themeOuvertAutorise(git: (args: string[]) => { ok: boolean; stdout: string }, fichier: string, theme: string): boolean {
+  const v = lireDeuxVersions(git, fichier);
+  if (v === null) return false;
+  const { avant, apres } = v;
+  if (avant.id !== theme || apres.id !== theme) return false;
+  if (avant.statut_relecture !== 'brouillon' || apres.statut_relecture !== 'publie') return false;
+  if (apres.relecteur !== RELECTEUR_MESURES || typeof apres.date_relecture !== 'string' || !JOUR.test(apres.date_relecture)) return false;
+  const sansRelecture = (o: Record<string, unknown>): Record<string, unknown> => {
+    const r = { ...o };
+    delete r.statut_relecture;
+    delete r.relecteur;
+    delete r.date_relecture;
+    return r;
+  };
+  return isDeepStrictEqual(sansRelecture(avant), sansRelecture(apres));
+}
+
+function mesurePublieeAutorisee(git: (args: string[]) => { ok: boolean; stdout: string }, fichier: string, id: string, theme: string): boolean {
+  const v = lireDeuxVersions(git, fichier);
+  if (v === null) return false;
+  const { avant, apres } = v;
+  if (avant.id !== id || apres.id !== id || avant.theme !== theme) return false;
+  if (avant.statut_relecture !== 'relu' || apres.statut_relecture !== 'publie') return false;
+  return isDeepStrictEqual({ ...apres, statut_relecture: 'relu' }, avant);
+}
+
+function casesAutorisees(git: (args: string[]) => { ok: boolean; stdout: string }, fichier: string, theme: string, personnes: readonly string[]): boolean {
+  const v = lireDeuxVersions(git, fichier);
+  if (v === null) return false;
+  const { avant, apres } = v;
+  if (avant.theme !== theme || apres.theme !== theme) return false;
+  const ca = avant.cases;
+  const cp = apres.cases;
+  if (!Array.isArray(ca) || !Array.isArray(cp) || ca.length !== cp.length) return false;
+  const { cases: _a, ...restAvant } = avant;
+  const { cases: _b, ...restApres } = apres;
+  if (!isDeepStrictEqual(restAvant, restApres)) return false;
+  const changees = new Set<string>();
+  for (let i = 0; i < ca.length; i++) {
+    const x = objet(ca[i]);
+    const y = objet(cp[i]);
+    if (x === null || y === null || x.candidat !== y.candidat) return false;
+    if (isDeepStrictEqual(x, y)) continue;
+    if (typeof x.candidat !== 'string' || !personnes.includes(x.candidat)) return false;
+    if (x.etat === 'mesures' || y.etat !== 'mesures' || y.verifie_par !== RELECTEUR_MESURES || typeof y.verifie_le !== 'string' || !JOUR.test(y.verifie_le)) return false;
+    if (!isDeepStrictEqual({ ...y, etat: x.etat, verifie_le: x.verifie_le, verifie_par: x.verifie_par }, x)) return false;
+    changees.add(x.candidat);
+  }
+  return personnes.every((p) => changees.has(p));
 }

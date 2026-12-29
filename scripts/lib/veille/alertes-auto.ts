@@ -19,6 +19,8 @@ export const LIBELLES: Record<CodeAuto, string> = {
   main_en_ligne: 'main mise en ligne (tête de main vérifiée par ci:local)',
   reprise_epuisee: "statut laissé en brouillon par l'automate : non confirmé par les deux agents après trois tentatives, relecture humaine requise",
   revue_epuisee: 'mesure laissée en brouillon : non confirmée par les deux agents après trois tentatives, relecture humaine requise',
+  theme_ouvert: "thème ouvert au public par l'automate et mis en ligne (tout son périmètre était relu)",
+  theme_bloque: 'thème qui reste fermé : des mesures ou des relectures le bloquent, décision humaine requise, voir les lignes réserve et le rapport local',
   gel: "gel en cours : passage à blanc seulement, rien n'est publié",
   main_non_deploye: "version en ligne inconnue ou hors de la lignée de main : l'automate ne la remplace pas sans examen",
   garde_volume: 'le nombre de changements dépasse le plafond de sécurité : relecture humaine requise',

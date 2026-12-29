@@ -45,7 +45,19 @@ export interface EtatAuto {
    * zéro par `--reprendre` ; un ancien fichier sans ce champ le lit `[]` ; lecture tolérante (lireRevues).
    */
   revuesMesures: RevueMesure[];
+  /**
+   * Quick 261211-4n4 (OUV-6) : thèmes bloqués à vie déjà annoncés, avec l'empreinte de leur blocage. Une alerte
+   * theme_bloque seulement si l'empreinte change ; vidé par `--reprendre` ; un ancien fichier sans ce champ le lit `[]`.
+   */
+  blocagesThemes: BlocageTheme[];
 }
+
+export interface BlocageTheme {
+  theme: string;
+  empreinte: string;
+}
+
+export const BLOCAGES_MAX = 100;
 
 export const ETAT_AUTO_VIDE: EtatAuto = {
   version: 1,
@@ -66,6 +78,7 @@ export const ETAT_AUTO_VIDE: EtatAuto = {
   // Tableau partagé par les copies `{ ...ETAT_AUTO_VIDE }` : jamais muté en place (les compteurs rendent une nouvelle liste).
   reprisesBrouillons: [],
   revuesMesures: [],
+  blocagesThemes: [],
 };
 
 export const cheminEtatAuto = (dossier: string): string => path.join(dossier, 'etat-auto.json');
@@ -74,6 +87,23 @@ const sha40 = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f
 const sha64 = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v : null);
 const texte = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length <= max ? v : null);
 const entier = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
+
+/** Lecture tolérante des blocages annoncés : slug, sha256, sans doublon de thème, BLOCAGES_MAX au plus. */
+export function lireBlocages(v: unknown): BlocageTheme[] {
+  if (!Array.isArray(v)) return [];
+  const out: BlocageTheme[] = [];
+  for (const x of v) {
+    if (out.length >= BLOCAGES_MAX) break;
+    if (typeof x !== 'object' || x === null || Array.isArray(x)) continue;
+    const o = x as Record<string, unknown>;
+    if (Object.keys(o).sort().join(',') !== 'empreinte,theme') continue;
+    if (typeof o.theme !== 'string' || o.theme.length > 80 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(o.theme)) continue;
+    const e = sha64(o.empreinte);
+    if (e === null || out.some((b) => b.theme === o.theme)) continue;
+    out.push({ theme: o.theme, empreinte: e });
+  }
+  return out;
+}
 
 export function lireEtatAuto(dossier: string): EtatAuto {
   let j: Record<string, unknown>;
@@ -105,6 +135,7 @@ export function lireEtatAuto(dossier: string): EtatAuto {
     mainRefusee: sha40(j.mainRefusee),
     reprisesBrouillons: lireReprises(j.reprisesBrouillons),
     revuesMesures: lireRevues(j.revuesMesures),
+    blocagesThemes: lireBlocages(j.blocagesThemes),
   };
 }
 
@@ -144,5 +175,6 @@ export function lignesEtatAuto(e: EtatAuto): string[] {
     `Tête de main refusée par ci:local : ${e.mainRefusee === null ? 'aucune' : e.mainRefusee.slice(0, 12)}`,
     `Brouillons de l'automate en reprise : ${e.reprisesBrouillons.length}, dont ${e.reprisesBrouillons.filter((r) => r.tentatives >= TENTATIVES_MAX).length} épuisé(s)`,
     `Mesures en revue par les agents : ${e.revuesMesures.length}, dont ${e.revuesMesures.filter((r) => r.tentatives >= REVUE_TENTATIVES_MAX).length} épuisée(s)`,
+    `Thèmes bloqués annoncés : ${e.blocagesThemes.length}`,
   ];
 }

@@ -1,13 +1,13 @@
 import { describe, it, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { loadAll } from '../../src/lib/content-core/load.ts';
 import type { LoadOptions } from '../../src/lib/content-core/load.ts';
-import { publier } from '../../scripts/lib/relecture/commandes/publier.ts';
+import { PHRASE_ABSENT_LISTE, analyserPublier, publier } from '../../scripts/lib/relecture/commandes/publier.ts';
 import type { OptionsPublier } from '../../scripts/lib/relecture/commandes/publier.ts';
 import { appliquerLot } from '../../scripts/lib/relecture/lot.ts';
-import { etatRelecture } from '../../scripts/lib/relecture/etat.ts';
+import { chargerCorpus, etatRelecture } from '../../scripts/lib/relecture/etat.ts';
 import { relecturesPerimees } from '../../scripts/lib/check-dist.ts';
 import { lireJournal } from '../../scripts/lib/relecture/registre.ts';
 import { corpusRelecture, nettoyerCorpusRelecture } from '../helpers/corpus-relecture.ts';
@@ -333,5 +333,89 @@ describe('relecture publier (outil en ligne de commande)', () => {
     assert.equal(c.lancer('publier').code, 2);
     assert.equal(c.lancer('publier', '--theme', '../x').code, 2);
     void REPO_ROOT;
+  });
+});
+
+describe('relecture publier --ecarter et analyserPublier (quick 261211-4n4)', () => {
+  let c: CorpusRelecture;
+  const BROUILLON = 'marie-fictive/aide-construction';
+  beforeEach(() => {
+    c = corpusRelecture();
+    themePret(c);
+  });
+  const enBrouillon = (k: CorpusRelecture, f: string): void => k.ecrire(f, k.lire(f).replace('statut_relecture: relu\n', 'statut_relecture: brouillon\n'));
+  const lignesJournal = (k: CorpusRelecture): string => readFileSync(k.chemin('relecture/journal.jsonl'), 'utf8');
+
+  it('écarte une mesure brouillon : publication réussie, la mesure reste octet pour octet, aucune ligne de journal pour elle', () => {
+    enBrouillon(c, MESURE_MARIE_1);
+    const octets = c.lire(MESURE_MARIE_1);
+    const journalAvant = lignesJournal(c);
+    const r = lancer(c, { ...OPTIONS, ecarter: [BROUILLON] });
+    assert.equal(r.code, 0, r.erreur.join('\n'));
+    assert.match(r.sortie.join('\n'), /^mesures écartées \(restent en brouillon, non publiées\) : 1 \(marie-fictive\/aide-construction\)$/m);
+    assert.match(r.sortie.join('\n'), /^2 mesures publiées, thème logement publié$/m);
+    assert.equal(c.lire(MESURE_MARIE_1), octets);
+    const ajoutees = lignesJournal(c).slice(journalAvant.length);
+    assert.ok(!ajoutees.includes(`mesure:${BROUILLON}`), ajoutees);
+    assert.match(ajoutees, /"cible":"theme:logement"/);
+  });
+
+  const refusEcarter: [string, (k: CorpusRelecture) => string][] = [
+    ['une mesure relue', () => 'marie-fictive/encadrement-loyers'],
+    ['une mesure inconnue', () => 'marie-fictive/inconnue'],
+    [
+      'une mesure d’un autre thème',
+      (k) => {
+        const f = 'src/content/mesures/elise-erard/autre-theme.yaml';
+        k.ecrire(f, k.lire(MESURE_ELISE).replace('id: elise-erard/guichet-unique', 'id: elise-erard/autre-theme').replace('theme: logement', 'theme: climat').replace('statut_relecture: relu\n', 'statut_relecture: brouillon\n'));
+        return 'elise-erard/autre-theme';
+      },
+    ],
+  ];
+  for (const [nom, preparer] of refusEcarter) {
+    it(`--ecarter refuse ${nom} : refus qui nomme l’option, rien d’écrit`, () => {
+      const id = preparer(c);
+      const avant = c.arbre();
+      const journal = lireJournal(c.racine).length;
+      const r = lancer(c, { ...OPTIONS, ecarter: [id] });
+      assert.equal(r.code, 1);
+      assert.match(r.erreur.join('\n'), new RegExp(`--ecarter ${id.replace('/', '\\/')} : aucune mesure en brouillon de ce thème à écarter`));
+      assert.deepEqual(c.arbre(), avant);
+      assert.equal(lireJournal(c.racine).length, journal);
+    });
+  }
+
+  it('--ecarter de toutes les mesures d’une personne sans case : refus « ni mesure ni case » (REGLE-08 jamais affaiblie)', () => {
+    const couv = c.lire(FICHIER_COUVERTURE);
+    const sansElise = couv.replace(/^ {2}- candidat: elise-erard\n(?: {4}.*\n)*/m, '');
+    assert.notEqual(sansElise, couv);
+    c.ecrire(FICHIER_COUVERTURE, sansElise);
+    enBrouillon(c, MESURE_ELISE);
+    const avant = c.arbre();
+    const r = lancer(c, { ...OPTIONS, ecarter: ['elise-erard/guichet-unique'] });
+    assert.equal(r.code, 1);
+    assert.match(r.erreur.join('\n'), /case:logement\/elise-erard : ni mesure ni case/);
+    assert.deepEqual(c.arbre(), avant);
+  });
+
+  it('analyserPublier : listeSupposee saute seulement le refus absent_liste', () => {
+    writeFileSync(c.chemin('config/publication.yml'), NOTE_LISTE);
+    const t = contexteTest(c.racine);
+    const corpus = chargerCorpus(c.racine, t.ctx.schemasDir);
+    const sans = analyserPublier(THEME, { ...OPTIONS, dryRun: true }, corpus, t.ctx);
+    const absent = sans.refus.filter((r) => r.code === 'absent_liste');
+    assert.equal(absent.length, 1);
+    assert.ok(absent[0]!.message.includes(PHRASE_ABSENT_LISTE));
+    assert.equal(absent[0]!.cible, 'theme:logement');
+    const avec = analyserPublier(THEME, { ...OPTIONS, dryRun: true }, corpus, t.ctx, { listeSupposee: true });
+    assert.deepEqual(avec.refus, []);
+    assert.equal(avec.aPublier.length, 3);
+    assert.deepEqual(t.sortie, []);
+    assert.deepEqual(t.erreur, []);
+  });
+
+  it('outil en ligne de commande : --ecarter hors forme donne l’usage (code 2)', () => {
+    assert.equal(c.lancer('publier', '--theme', 'logement', '--relecteur', 'Erwan Henry', '--ecarter', 'pas-de-slash').code, 2);
+    assert.equal(c.lancer('publier', '--theme', 'logement', '--relecteur', 'Erwan Henry', '--ecarter', '../x/y').code, 2);
   });
 });
